@@ -2,40 +2,6 @@ Public Module ModMinecraft
 
 #Region "Folders"
 
-    Public Const JavaFolderName As String = JavaUtils.LocalGameFolderName
-    Public ReadOnly Property LocalJavaFolder As String
-        Get
-            Return Paths.Base & JavaFolderName & "\"
-        End Get
-    End Property
-
-    Public ReadOnly Property LauncherDataPath As String
-        Get
-            Return LocalJavaFolder & ".launcher\"
-        End Get
-    End Property
-
-    Public Sub MigrateLocalFolders()
-        Dim OldJava = Path.Combine(Paths.Base, ".minecraft")
-        Dim NewJava = Path.Combine(Paths.Base, JavaFolderName)
-        If Directory.Exists(OldJava) AndAlso Not Directory.Exists(NewJava) Then Directory.Move(OldJava, NewJava)
-        Dim OldLauncher = Path.Combine(Paths.Base, "PCL")
-        Dim NewLauncher = Path.Combine(NewJava, ".launcher")
-        If Directory.Exists(OldLauncher) Then
-            Directory.CreateDirectory(NewJava)
-            Dim Destination = If(Directory.Exists(NewLauncher), Path.Combine(NewJava, ".launcher-legacy-" & Guid.NewGuid().ToString("N")), NewLauncher)
-            Directory.Move(OldLauncher, Destination)
-        End If
-        Directory.CreateDirectory(Path.Combine(NewJava, "versions"))
-    End Sub
-
-    Private Function ResolveJavaFolder(Value As String) As String
-        Dim Folder = If(Value, "").Replace("$", Paths.Base)
-        Dim OldJava = Paths.Base & ".minecraft\"
-        If PathUtils.IsSame(Folder, OldJava) AndAlso Not Directory.Exists(OldJava) AndAlso Directory.Exists(LocalJavaFolder) Then Return LocalJavaFolder
-        Return Folder
-    End Function
-
     ''' <summary>
     ''' Path of the current Minecraft folder, ending with \.
     ''' </summary>
@@ -49,7 +15,7 @@ Public Module ModMinecraft
         End Set
     End Property
     Private Sub SetMcFolder(Value As String) 'Equivalent to McFolderSelected.Set
-        Dim Folder = ResolveJavaFolder(Value)
+        Dim Folder = If(Value, "").Replace("$", Paths.Base)
         If PathUtils.IsSame(_McFolderSelected, Folder) Then Return
         _McFolderSelected = If(Folder = "", Nothing, PathUtils.AddSlashSuffix(PathUtils.ForCompare(Folder)))
         Settings.Set("LaunchFolderSelect", Folder.Replace(Paths.Base, "$"))
@@ -98,11 +64,9 @@ Public Module ModMinecraft
 
             'Scan the current folder
             Try
-                If DirectoryUtils.Exists(LocalJavaFolder) Then CacheMcFolderList.Add(New McFolder With {.Name = "当前文件夹", .Location = LocalJavaFolder, .Type = McFolder.Types.Vanilla})
                 If DirectoryUtils.Exists(Paths.Base & "versions\") Then CacheMcFolderList.Add(New McFolder With {.Name = "当前文件夹", .Location = Paths.Base, .Type = McFolder.Types.Vanilla})
                 For Each Folder As DirectoryInfo In DirectoryUtils.GetInfo(Paths.Base).GetDirectories
-                    If PathUtils.IsSame(Folder.FullName, LocalJavaFolder) Then Continue For
-                    If DirectoryUtils.Exists(Path.Combine(Folder.FullName, "versions")) OrElse Folder.Name = ".minecraft" Then
+                    If DirectoryUtils.Exists(Folder.FullName & "versions\") OrElse Folder.Name = ".minecraft" Then
                         CacheMcFolderList.Add(New McFolder With {.Name = "当前文件夹", .Location = PathUtils.AddSlashSuffix(PathUtils.ForCompare(Folder.FullName)), .Type = McFolder.Types.Vanilla})
                     End If
                 Next
@@ -129,7 +93,7 @@ Public Module ModMinecraft
                     Hint("无效的 Minecraft 文件夹：" & Folder, HintType.Red)
                     Continue For
                 End If
-                Dim FolderName As String = Folder.BeforeFirst(">"), FolderPath As String = ResolveJavaFolder(Folder.AfterFirst(">"))
+                Dim FolderName As String = Folder.BeforeFirst(">"), FolderPath As String = Folder.AfterFirst(">")
                 Try
                     CheckPermissionWithException(FolderPath)
                     'If the folder already exists, just rename it; otherwise add it
@@ -158,10 +122,10 @@ Public Module ModMinecraft
 
 #End Region
 
-            'Create the default local Java folder if no folder is available.
+            'If no folder is available, create .minecraft
             If Not CacheMcFolderList.Any() Then
-                DirectoryUtils.Create(LocalJavaFolder & "versions\")
-                CacheMcFolderList.Add(New McFolder With {.Name = "当前文件夹", .Location = LocalJavaFolder, .Type = McFolder.Types.Vanilla})
+                DirectoryUtils.Create(Paths.Base & ".minecraft\versions\")
+                CacheMcFolderList.Add(New McFolder With {.Name = "当前文件夹", .Location = Paths.Base & ".minecraft\", .Type = McFolder.Types.Vanilla})
             End If
 
             For Each Folder As McFolder In CacheMcFolderList

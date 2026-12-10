@@ -27,13 +27,7 @@ internal static class Program {
     }
     private static T OnWorker<T>(Func<T> action) => Task.Run(action).GetAwaiter().GetResult();
     [STAThread]
-    private static int Main(string[] args) {
-        if (args.Length == 2 && args[0] == "--rust-process-probe") {
-            Console.OutputEncoding = Encoding.UTF8;
-            Console.WriteLine(args[1]);
-            Console.Error.WriteLine(Environment.GetEnvironmentVariable("PCL_PROCESS_PROBE"));
-            return 0;
-        }
+    private static int Main() {
         string profile = "PCL2Smoke_" + Guid.NewGuid().ToString("N");
         string temp = Path.Combine(Path.GetTempPath(), profile);
         Environment.SetEnvironmentVariable("PCL_SETTINGS_PROFILE", profile);
@@ -367,53 +361,6 @@ internal static class Program {
                 using var baml = new System.Resources.ResourceReader(assembly.GetManifestResourceStream("Plain Craft Launcher 2.g.resources")!);
                 foreach (System.Collections.DictionaryEntry entry in baml)
                     Check(!((string)entry.Key).Contains("pageother") && !((string)entry.Key).Contains("pagelink") && !((string)entry.Key).Contains("pagesetuplink"), "Removed XAML remains embedded");
-            });
-            Run("Rust tab pages load and instance content toggles between enabled and disabled", () => {
-                string data = Path.Combine(temp, "rust-data");
-                Environment.SetEnvironmentVariable("PCL_RUST_DATA", data);
-                try {
-                    Check((int)PCL.FormMain.PageType.Rust == 10, "Rust route ID changed");
-                    var left = new PCL.PageRustLeft();
-                    foreach (var sub in new[] { PCL.FormMain.PageSubType.RustLaunch, PCL.FormMain.PageSubType.RustInstance, PCL.FormMain.PageSubType.RustDownload, PCL.FormMain.PageSubType.RustSetup })
-                        Check(left.PageGet(sub) is PCL.MyPageRight, "Rust sub-page did not load: " + sub);
-                    var instance = PCLCS.Rust.RustInstance.Create("Smoke");
-                    File.WriteAllText(Path.Combine(instance.ResourcePacks, "pack.zip"), "x");
-                    var pack = instance.Content("resourcepacks").Single();
-                    Check(pack.Enabled, "A pack in resourcepacks is not reported as enabled");
-                    instance.SetEnabled("resourcepacks", pack, false);
-                    Check(!File.Exists(Path.Combine(instance.ResourcePacks, "pack.zip")), "Disabled pack is still loaded by the game");
-                    Check(!instance.Content("resourcepacks").Single().Enabled, "Disabled pack is reported as enabled");
-                    instance.SetEnabled("resourcepacks", instance.Content("resourcepacks").Single(), true);
-                    Check(File.Exists(Path.Combine(instance.ResourcePacks, "pack.zip")), "Re-enabled pack did not return");
-                    string oldWorld = Path.Combine(instance.Saves, "World");
-                    string importedWorld = Path.Combine(temp, "import", "World");
-                    Directory.CreateDirectory(oldWorld);
-                    Directory.CreateDirectory(importedWorld);
-                    File.WriteAllText(Path.Combine(oldWorld, "level.dat"), "original");
-                    File.WriteAllText(Path.Combine(oldWorld, "old-only"), "original region");
-                    File.WriteAllText(Path.Combine(importedWorld, "level.dat"), "imported");
-                    Check(instance.Import("saves", [importedWorld, importedWorld]) == 2, "Save imports failed");
-                    Check(File.ReadAllText(Path.Combine(oldWorld, "level.dat")) == "original", "Existing save was overwritten");
-                    foreach (var folder in new[] { "World (2)", "World (3)" }) {
-                        Check(File.ReadAllText(Path.Combine(instance.Saves, folder, "level.dat")) == "imported", "Save was not copied to its own folder");
-                        Check(!File.Exists(Path.Combine(instance.Saves, folder, "old-only")), "Save directories were merged");
-                    }
-                    Check(!Directory.EnumerateDirectories(instance.Saves, ".import-*").Any(), "Temporary save folder was left behind");
-                } finally {
-                    Environment.SetEnvironmentVariable("PCL_RUST_DATA", null);
-                }
-            });
-            Run("Rust process preserves arguments and logs both output streams", () => {
-                const string literal = "中文 路径 \"带引号\"\\";
-                string log = Path.Combine(temp, "Rust process output.txt");
-                var info = PCLCS.Rust.RustProc.Info(typeof(Program).Assembly.Location, temp,
-                    ["--rust-process-probe", literal], new Dictionary<string, string> { ["PCL_PROCESS_PROBE"] = "stderr written" });
-                var program = typeof(PCLCS.Rust.RustGame).Assembly.GetType("PCLCS.Rust.RustGameProcess", true)!;
-                var start = program.GetMethod("Start", BindingFlags.NonPublic | BindingFlags.Static)!;
-                using var process = (System.Diagnostics.Process)start.Invoke(null, [info, log])!;
-                Check(process.WaitForExit(5000) && process.ExitCode == 0, "Direct child process failed");
-                var lines = File.ReadAllLines(log);
-                Check(lines.Contains(literal) && lines.Contains("stderr written"), "Arguments or file redirection changed");
             });
             Run("Chinese-only settings XAML loads with exactly two cards", () => {
                 Check(System.Globalization.CultureInfo.CurrentCulture.Name == "zh-CN" && System.Globalization.CultureInfo.CurrentUICulture.Name == "zh-CN", "Launcher is not fixed to Chinese");

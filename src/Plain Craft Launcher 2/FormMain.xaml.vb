@@ -253,7 +253,7 @@ Public Class FormMain
                 WriteDiagnostics()
                 Logger.Info("请保留本地日志，用于诊断启动器问题。")
                 IsLogShown = True
-                StartProcess(LauncherDataPath & "Log1.txt")
+                StartProcess(Paths.Base & "PCL\Log1.txt")
             End If
             Thread.Sleep(500) 'Prevent PCL from being killed before Notepad opens
         End If
@@ -640,10 +640,6 @@ Public Class FormMain
         ''' </summary>
         Download = 1
         ''' <summary>
-        ''' Rust edition (Horizon client).
-        ''' </summary>
-        Rust = 10
-        ''' <summary>
         ''' Settings.
         ''' </summary>
         Setup = 3
@@ -678,10 +674,6 @@ Public Class FormMain
         DownloadShader = 6
         SetupLaunch = 0
         SetupSystem = 3
-        RustLaunch = 0
-        RustInstance = 1
-        RustDownload = 2
-        RustSetup = 3
         InstanceOverall = 0
         InstanceSetup = 1
         InstanceModify = 2
@@ -740,9 +732,6 @@ Public Class FormMain
                 Case PageType.Setup
                     If FrmSetupLeft Is Nothing Then FrmSetupLeft = New PageSetupLeft
                     Return FrmSetupLeft.PageID
-                Case PageType.Rust
-                    If FrmRustLeft Is Nothing Then FrmRustLeft = New PageRustLeft
-                    Return FrmRustLeft.PageID
                 Case PageType.InstanceSetup
                     If FrmInstanceLeft Is Nothing Then FrmInstanceLeft = New PageInstanceLeft
                     Return FrmInstanceLeft.PageID
@@ -812,9 +801,6 @@ Public Class FormMain
                 Case PageType.Setup
                     If FrmSetupLeft Is Nothing Then FrmSetupLeft = New PageSetupLeft
                     FrmSetupLeft.SelectPage(SubType, Stack = PageCurrent)
-                Case PageType.Rust
-                    If FrmRustLeft Is Nothing Then FrmRustLeft = New PageRustLeft
-                    FrmRustLeft.SelectPage(SubType, Stack = PageCurrent)
             End Select
             PageChangeActual(Stack, SubType)
         Else
@@ -830,7 +816,7 @@ Public Class FormMain
     ''' <summary>
     ''' Changes the page by clicking the navigation bar.
     ''' </summary>
-    Private Sub BtnTitleSelect_Click(sender As MyRadioButton, raiseByMouse As Boolean) Handles BtnTitleSelect0.Check, BtnTitleSelect1.Check, BtnTitleSelectRust.Check, BtnTitleSelect3.Check
+    Private Sub BtnTitleSelect_Click(sender As MyRadioButton, raiseByMouse As Boolean) Handles BtnTitleSelect0.Check, BtnTitleSelect1.Check, BtnTitleSelect3.Check
         If IsChangingPage Then Return
         PageChangeActual(Val(sender.Tag))
     End Sub
@@ -912,9 +898,6 @@ Public Class FormMain
                 Case PageType.Setup
                     If FrmSetupLeft Is Nothing Then FrmSetupLeft = New PageSetupLeft
                     PageChangeAnim(FrmSetupLeft, FrmSetupLeft.PageGet(SubType))
-                Case PageType.Rust
-                    If FrmRustLeft Is Nothing Then FrmRustLeft = New PageRustLeft
-                    PageChangeAnim(FrmRustLeft, FrmRustLeft.PageGet(SubType))
                 Case PageType.InstanceSelect
                     If FrmSelectLeft Is Nothing Then FrmSelectLeft = New PageSelectLeft
                     If FrmSelectRight Is Nothing Then FrmSelectRight = New PageSelectRight

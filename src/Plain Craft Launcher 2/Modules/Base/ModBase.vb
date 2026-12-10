@@ -466,7 +466,7 @@ Public Module ModBase
     ''' </summary>
     ''' <param name="FileName">Full file path or short file name. A short name uses "ApplicationName\FileName.ini" as the path.</param>
     Public Sub IniClearCache(FileName As String)
-        If Not Path.IsPathRooted(FileName) Then FileName = Path.Combine(LauncherDataPath, FileName & ".ini")
+        If Not FileName.Contains(":\") Then FileName = $"{Paths.Base}PCL\{FileName}.ini"
         IniCache.Remove(FileName)
     End Sub
     ''' <summary>
@@ -477,7 +477,7 @@ Public Module ModBase
     Private Function IniGetContent(FileName As String) As ConcurrentDictionary(Of String, String)
         Try
             'Restore the file path
-            If Not Path.IsPathRooted(FileName) Then FileName = Path.Combine(LauncherDataPath, FileName & ".ini")
+            If Not FileName.Contains(":\") Then FileName = $"{Paths.Base}PCL\{FileName}.ini"
             'Look up the cache
             Dim Cache As ConcurrentDictionary(Of String, String) = Nothing
             If IniCache.TryGetValue(FileName, Cache) Then Return Cache
@@ -551,7 +551,7 @@ Public Module ModBase
                 FileContent.Append(Pair.Value)
                 FileContent.Append(vbCrLf)
             Next
-            If Not Path.IsPathRooted(FileName) Then FileName = Path.Combine(LauncherDataPath, FileName & ".ini")
+            If Not FileName.Contains(":\") Then FileName = $"{Paths.Base}PCL\{FileName}.ini"
             'Handle relative paths
             FileName = If(FileName.Contains(":\"), FileName, Paths.Base & FileName)
             FileUtils.Write(FileName, FileContent.ToString)
@@ -788,8 +788,8 @@ Public Module ModBase
     ''' </summary>
     Public PathPure As New Lazy(Of String)(
     Function()
-        If LauncherDataPath.IsAsciiOnly() Then
-            Return LauncherDataPath
+        If Paths.Base.IsAsciiOnly() Then
+            Return Paths.Base & "PCL\"
         ElseIf Paths.AppDataThenName.IsAsciiOnly() Then
             Return Paths.AppDataThenName
         ElseIf PathTemp.IsAsciiOnly() Then

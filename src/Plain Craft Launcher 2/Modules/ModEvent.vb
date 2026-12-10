@@ -296,7 +296,7 @@ Public Class CustomEvent
     ''' Throws an exception on failure.
     ''' </summary>
     Public Shared Function GetAbsoluteUrls(RelativeUrl As String, Type As EventType) As String()
-        Dim WorkingDir = PathUtils.RemoveSlashSuffix(LauncherDataPath)
+        Dim WorkingDir = Paths.Base & "PCL"
         Dim Location = RelativeUrl.Replace("/", "\")
         If Not Path.IsPathRooted(Location) AndAlso FileUtils.Exists(Path.Combine(WorkingDir, Location)) Then
             Location = Path.Combine(WorkingDir, Location)

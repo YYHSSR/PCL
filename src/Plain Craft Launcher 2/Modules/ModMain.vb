@@ -367,11 +367,6 @@ EndHint:
     Public FrmSetupLeft As PageSetupLeft
     Public FrmSetupLaunch As PageSetupLaunch
     Public FrmSetupSystem As PageSetupSystem
-    Public FrmRustLeft As PageRustLeft
-    Public FrmRustLaunch As PageRustLaunch
-    Public FrmRustInstance As PageRustInstance
-    Public FrmRustDownload As PageRustDownload
-    Public FrmRustSetup As PageRustSetup
 
     'Login pages
     Public FrmLoginLegacy As PageLoginLegacy
