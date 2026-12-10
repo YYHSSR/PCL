@@ -261,7 +261,6 @@ Public Class PageSelectLeft
         McFolderSelected = Paths.Base & ".minecraft\"
         If Not DirectoryUtils.Exists(McFolderSelected) Then
             DirectoryUtils.Create(McFolderSelected & "versions\")
-            McFolderLauncherProfilesJsonCreate(McFolderSelected)
         End If
         AddFolder(McFolderSelected, PathUtils.GetLastPart(Paths.Base), False)
     End Sub
@@ -280,7 +279,8 @@ Public Class PageSelectLeft
                 Select Case MyMsgBox("是否需要清理 PCL 在该文件夹中的配置文件？" & vbCrLf & "这包括各个版本的独立设置（如自定义图标、第三方登录配置）等，对游戏本身没有影响。", "配置文件清理", "删除", "保留", "取消")
                     Case 1
                         'Delete the config files
-                        FileUtils.Delete(Target.Location & "PCL.ini")
+                        FileUtils.Delete(McFolderIni(Target.Location))
+                        IniClearCache(McFolderIni(Target.Location))
                         For Each Instance In DirectoryUtils.EnumerateDirectories(Target.Location & "versions\")
                             DirectoryUtils.Delete(Path.Combine(Instance, "PCL"), True)
                         Next
@@ -359,7 +359,7 @@ Public Class PageSelectLeft
         RefreshCurrent(McFolderSelected)
     End Sub
     Public Shared Sub RefreshCurrent(Folder As String)
-        WriteIni(Folder & "PCL.ini", "InstanceCache", "") 'Clear the cache so the next load rebuilds the list
+        WriteIni(McFolderIni(Folder), "InstanceCache", "") 'Clear the cache so the next load rebuilds the list
         If PathUtils.IsSame(Folder, McFolderSelected) Then LoaderFolderRun(McInstanceListLoader, McFolderSelected, LoaderFolderRunType.ForceRun, MaxDepth:=1, ExtraPath:="versions\")
     End Sub
     Public Sub Rename_Click(sender As Object, e As RoutedEventArgs)

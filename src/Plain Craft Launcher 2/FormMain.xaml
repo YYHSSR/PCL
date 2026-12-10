@@ -14,8 +14,8 @@
     <Grid x:Name="PanBack" SnapsToDevicePixels="True" UseLayoutRounding="True" Margin="10" RenderTransformOrigin="0.5,0.5">
         <Grid.RenderTransform>
             <TransformGroup>
-                <RotateTransform x:Name="TransformRotate" Angle="-4" />
-                <TranslateTransform x:Name="TransformPos" X="0" Y="60" />
+                <RotateTransform x:Name="TransformRotate" Angle="0" />
+                <TranslateTransform x:Name="TransformPos" X="0" Y="16" />
             </TransformGroup>
         </Grid.RenderTransform>
         <Rectangle x:Name="ResizerT" Stroke="{x:Null}" StrokeThickness="0.0001" Height="8" VerticalAlignment="Top" Margin="13,0" Cursor="SizeNS">

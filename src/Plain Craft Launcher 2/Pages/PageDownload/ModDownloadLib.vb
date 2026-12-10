@@ -1223,28 +1223,30 @@ Retry:
                     '新建目标版本文件夹
                     DirectoryUtils.Create(VersionFolder)
                     Task.Progress = 0.04
-                    '释放 launcher_installer.json
-                    McFolderLauncherProfilesJsonCreate(McFolder)
                     Task.Progress = 0.05
-                    '运行 Forge 安装器
-                    Dim UseJavaWrapper As Boolean = True
-Retry:
-                    Try
-                        '释放 Forge 注入器
-                        ExtractResources(PathTemp & "Cache\forge_installer.jar", "ForgeInstaller")
-                        Task.Progress = 0.06
-                        '运行注入器
-                        ForgelikeInjector(InstallerAddress, Task, McFolder, UseJavaWrapper, IsNeoForge)
-                        Task.Progress = 0.97
-                    Catch ex As Exception
-                        If UseJavaWrapper Then
-                            Logger.Warn(ex, $"使用 JavaWrapper 安装 {LoaderName} 失败，将不使用 JavaWrapper 并重试")
-                            UseJavaWrapper = False
-                            GoTo Retry
-                        Else
-                            Throw New Exception($"运行 {LoaderName} 安装器失败", ex)
-                        End If
-                    End Try
+                    '运行 Forge 安装器（安装器需要 launcher_profiles.json，只在安装期间临时创建，结束后删除）
+                    McFolderWithLauncherProfilesJson(McFolder,
+                    Sub()
+                        Dim UseJavaWrapper As Boolean = True
+                        Do
+                            Try
+                                '释放 Forge 注入器
+                                ExtractResources(PathTemp & "Cache\forge_installer.jar", "ForgeInstaller")
+                                Task.Progress = 0.06
+                                '运行注入器
+                                ForgelikeInjector(InstallerAddress, Task, McFolder, UseJavaWrapper, IsNeoForge)
+                                Task.Progress = 0.97
+                                Exit Do
+                            Catch ex As Exception
+                                If UseJavaWrapper Then
+                                    Logger.Warn(ex, $"使用 JavaWrapper 安装 {LoaderName} 失败，将不使用 JavaWrapper 并重试")
+                                    UseJavaWrapper = False
+                                Else
+                                    Throw New Exception($"运行 {LoaderName} 安装器失败", ex)
+                                End If
+                            End Try
+                        Loop
+                    End Sub)
                     '复制新增的版本 Json
                     Dim DeltaList = DirectoryUtils.EnumerateDirectories(McFolder & "versions\").
                         SkipWhile(Function(i) OldList.Contains(i)).Select(Function(f) DirectoryUtils.GetInfo(f)).ToList()
@@ -2010,7 +2012,7 @@ Retry:
                 If NewInstance Is Nothing Then NewInstance = New McInstance(Instance.PathVersion).Load()
                 RunInUiWait(
                 Sub()
-                    WriteIni(McFolderSelected & "PCL.ini", "InstanceCache", "")
+                    WriteIni(McFolderIni(McFolderSelected), "InstanceCache", "")
                     '未切换则选中修改后的版本
                     If PageInstanceLeft.Instance IsNot Nothing AndAlso
                        PathUtils.IsSame(PageInstanceLeft.Instance.PathVersion, Instance.PathVersion) Then
@@ -2130,7 +2132,7 @@ Retry:
     Public Sub McInstallState(Loader As LoaderBase)
         Select Case Loader.State
             Case LoadState.Finished
-                WriteIni(McFolderSelected & "PCL.ini", "InstanceCache", "") '清空缓存（合并安装会先生成文件夹，这会在刷新时误判为可以使用缓存）
+                WriteIni(McFolderIni(McFolderSelected), "InstanceCache", "") '清空缓存（合并安装会先生成文件夹，这会在刷新时误判为可以使用缓存）
                 Hint(Loader.Name & "成功！", HintType.Green)
                 'TODO: 自动选择安装成功的版本
             Case LoadState.Failed

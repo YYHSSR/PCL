@@ -50,6 +50,11 @@ Public Module ModBase
     Public ReadOnly DefaultCachePath As String = PathUtils.AddSlashSuffix(Path.Combine(Path.GetTempPath(), RegFolder))
     Public PathTemp As String = PathUtils.AddSlashSuffix(If(Environment.GetEnvironmentVariable("PCL_CACHE_PATH"), DefaultCachePath).Replace("/", "\"))
     ''' <summary>
+    ''' Launcher data folder (logs, local settings, per-game-folder state), ending with \.
+    ''' It lives in %AppData%\(settings profile) so nothing is written next to the EXE or into the root of .minecraft.
+    ''' </summary>
+    Public ReadOnly PathData As String = PathUtils.AddSlashSuffix(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), RegFolder))
+    ''' <summary>
     ''' Stopwatch started when the program opened.
     ''' </summary>
     Public ApplicationStartTick As Long = GetTimeMs()
@@ -466,7 +471,7 @@ Public Module ModBase
     ''' </summary>
     ''' <param name="FileName">Full file path or short file name. A short name uses "ApplicationName\FileName.ini" as the path.</param>
     Public Sub IniClearCache(FileName As String)
-        If Not FileName.Contains(":\") Then FileName = $"{Paths.Base}PCL\{FileName}.ini"
+        If Not FileName.Contains(":\") Then FileName = $"{PathData}{FileName}.ini"
         IniCache.Remove(FileName)
     End Sub
     ''' <summary>
@@ -477,7 +482,7 @@ Public Module ModBase
     Private Function IniGetContent(FileName As String) As ConcurrentDictionary(Of String, String)
         Try
             'Restore the file path
-            If Not FileName.Contains(":\") Then FileName = $"{Paths.Base}PCL\{FileName}.ini"
+            If Not FileName.Contains(":\") Then FileName = $"{PathData}{FileName}.ini"
             'Look up the cache
             Dim Cache As ConcurrentDictionary(Of String, String) = Nothing
             If IniCache.TryGetValue(FileName, Cache) Then Return Cache
@@ -551,7 +556,7 @@ Public Module ModBase
                 FileContent.Append(Pair.Value)
                 FileContent.Append(vbCrLf)
             Next
-            If Not FileName.Contains(":\") Then FileName = $"{Paths.Base}PCL\{FileName}.ini"
+            If Not FileName.Contains(":\") Then FileName = $"{PathData}{FileName}.ini"
             'Handle relative paths
             FileName = If(FileName.Contains(":\"), FileName, Paths.Base & FileName)
             FileUtils.Write(FileName, FileContent.ToString)
@@ -788,10 +793,8 @@ Public Module ModBase
     ''' </summary>
     Public PathPure As New Lazy(Of String)(
     Function()
-        If Paths.Base.IsAsciiOnly() Then
-            Return Paths.Base & "PCL\"
-        ElseIf Paths.AppDataThenName.IsAsciiOnly() Then
-            Return Paths.AppDataThenName
+        If PathData.IsAsciiOnly() Then
+            Return PathData
         ElseIf PathTemp.IsAsciiOnly() Then
             Return PathTemp
         Else

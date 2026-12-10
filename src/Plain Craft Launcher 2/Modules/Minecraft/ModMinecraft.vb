@@ -128,8 +128,10 @@ Public Module ModMinecraft
                 CacheMcFolderList.Add(New McFolder With {.Name = "当前文件夹", .Location = Paths.Base & ".minecraft\", .Type = McFolder.Types.Vanilla})
             End If
 
+            'Keep only versions in the root of each game folder: move PCL.ini out and drop leftover launcher_profiles.json
             For Each Folder As McFolder In CacheMcFolderList
-                McFolderLauncherProfilesJsonCreate(Folder.Location)
+                McFolderIni(Folder.Location)
+                McFolderLauncherProfilesJsonRemove(Folder.Location)
             Next
 
             'Write back
@@ -140,12 +142,92 @@ Public Module ModMinecraft
         End Try
     End Sub
 
+    Private ReadOnly McFolderIniCache As New ConcurrentDictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
     ''' <summary>
-    ''' Creates the launcher_profiles.json file for a Minecraft folder.
+    ''' Path of the launcher's state file for a Minecraft folder (selected instance, instance list cache and so on).
+    ''' It is kept in the launcher data folder instead of the game folder; a legacy PCL.ini in the game folder is moved there on first use.
     ''' </summary>
-    Public Sub McFolderLauncherProfilesJsonCreate(Folder As String)
+    Public Function McFolderIni(Folder As String) As String
+        If String.IsNullOrEmpty(Folder) Then Return PathData & "Folders\Default.ini"
+        Return McFolderIniCache.GetOrAdd(PathUtils.AddSlashSuffix(Folder.Replace("/", "\")),
+        Function(Key As String) As String
+            Dim Target As String = $"{PathData}Folders\{CryptographyUtils.ComputeHash(Key.ToLowerInvariant())}.ini"
+            Dim Legacy As String = Key & "PCL.ini"
+            Try
+                Directory.CreateDirectory(PathData & "Folders\")
+                If File.Exists(Legacy) Then
+                    If File.Exists(Target) Then
+                        File.Delete(Legacy)
+                    Else
+                        File.Move(Legacy, Target)
+                        Logger.Info($"已将文件夹状态文件迁移到：{Target}")
+                    End If
+                    IniClearCache(Legacy)
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, $"迁移文件夹状态文件失败（{Legacy}）")
+            End Try
+            Return Target
+        End Function)
+    End Function
+
+    ''' <summary>
+    ''' Number of installers currently relying on a temporary launcher_profiles.json.
+    ''' </summary>
+    Private LauncherProfilesJsonUsers As Integer = 0
+    ''' <summary>
+    ''' Deletes launcher_profiles.json from a Minecraft folder if PCL generated it and no installer is using it.
+    ''' Files written by other launchers are kept.
+    ''' </summary>
+    Public Sub McFolderLauncherProfilesJsonRemove(Folder As String)
+        Dim FilePath As String = Folder & "launcher_profiles.json"
         Try
-            If FileUtils.Exists(Folder & "launcher_profiles.json") Then Return
+            If Thread.VolatileRead(LauncherProfilesJsonUsers) > 0 OrElse Not File.Exists(FilePath) Then Return
+            Dim Json As JObject = FileUtils.ReadAsJson(FilePath)
+            Dim Profiles = TryCast(Json("profiles"), JObject)
+            If Json("selectedProfile")?.ToString <> "PCL" OrElse Profiles Is Nothing OrElse Profiles.Count <> 1 OrElse Profiles("PCL") Is Nothing Then Return
+            File.Delete(FilePath)
+            Logger.Info($"已删除 launcher_profiles.json：{Folder}")
+        Catch ex As Exception
+            Logger.Warn(ex, $"删除 launcher_profiles.json 失败（{Folder}）")
+        End Try
+    End Sub
+    ''' <summary>
+    ''' Creates a temporary launcher_profiles.json for an installer (Forge needs it), runs the action, then removes the file again.
+    ''' </summary>
+    Public Sub McFolderWithLauncherProfilesJson(Folder As String, Action As Action)
+        SyncLock LauncherProfilesJsonLock
+            LauncherProfilesJsonUsers += 1
+            If McFolderLauncherProfilesJsonCreate(Folder) Then LauncherProfilesJsonCreated.Add(Folder)
+        End SyncLock
+        Try
+            Action()
+        Finally
+            SyncLock LauncherProfilesJsonLock
+                LauncherProfilesJsonUsers -= 1
+                If LauncherProfilesJsonUsers = 0 Then
+                    'Files this launcher created are removed even if an installer added entries to them
+                    For Each CreatedFolder In LauncherProfilesJsonCreated
+                        Try
+                            File.Delete(CreatedFolder & "launcher_profiles.json")
+                        Catch ex As Exception
+                            Logger.Warn(ex, $"删除临时 launcher_profiles.json 失败（{CreatedFolder}）")
+                        End Try
+                    Next
+                    LauncherProfilesJsonCreated.Clear()
+                End If
+            End SyncLock
+        End Try
+    End Sub
+    Private ReadOnly LauncherProfilesJsonLock As New Object
+    Private ReadOnly LauncherProfilesJsonCreated As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+
+    ''' <summary>
+    ''' Creates the launcher_profiles.json file for a Minecraft folder. Returns whether a new file was written.
+    ''' </summary>
+    Public Function McFolderLauncherProfilesJsonCreate(Folder As String) As Boolean
+        Try
+            If FileUtils.Exists(Folder & "launcher_profiles.json") Then Return False
             Dim ResultJson As String =
 "{
     ""profiles"":  {
@@ -162,10 +244,12 @@ Public Module ModMinecraft
 }"
             FileUtils.Write(Folder & "launcher_profiles.json", ResultJson, encoding:=Encoding.GetEncoding("GB18030"))
             Logger.Info($"已创建 launcher_profiles.json：{Folder}")
+            Return True
         Catch ex As Exception
             Logger.Error(ex, $"创建 launcher_profiles.json 失败（{Folder}）")
+            Return False
         End Try
-    End Sub
+    End Function
 
 #End Region
 
@@ -186,7 +270,7 @@ Public Module ModMinecraft
             _McInstanceSelectedLast = value
             'Update the Minecraft instance selected for this MC folder
             Logger.Info($"当前选择的 Minecraft 版本：{If(value?.PathVersion, "无")}")
-            WriteIni(McFolderSelected & "PCL.ini", "Version", If(value?.Name, ""))
+            WriteIni(McFolderIni(McFolderSelected), "Version", If(value?.Name, ""))
             If value Is Nothing Then Return
             'Reset the cached download folder
             PageDownloadResourceDetail.CachedFolder.Clear()
@@ -844,7 +928,7 @@ ExitDataLoad:
                 FileUtils.Write(NewPath & "PCL\Setup.ini", FileUtils.ReadAsString(NewPath & "PCL\Setup.ini").Replace(OldPath, NewPath))
             End If
             'Change the selected instance
-            If ReadIni(McFolderSelected & "PCL.ini", "Version") = OldName Then WriteIni(McFolderSelected & "PCL.ini", "Version", NewName)
+            If ReadIni(McFolderIni(McFolderSelected), "Version") = OldName Then WriteIni(McFolderIni(McFolderSelected), "Version", NewName)
             'Update the instance JSON
             Try
                 JsonObject("id") = NewName
@@ -974,12 +1058,12 @@ ExitDataLoad:
             End If
             'Unavailable
             If Not FolderList.Any() Then
-                WriteIni(PathMc & "PCL.ini", "InstanceCache", "") 'Clear the cache
+                WriteIni(McFolderIni(PathMc), "InstanceCache", "") 'Clear the cache
                 GoTo OnLoaded
             End If
             'Has available instances
             Dim FolderListCheck As Integer = (Versions.McInstanceCacheVersion & "#" & FolderList.Join("#"c)).GetStableHashCode() Mod (Integer.MaxValue - 1) 'Generate an identifier from the list of folder names
-            If Not McInstanceListForceRefresh AndAlso Val(ReadIni(PathMc & "PCL.ini", "InstanceCache")) = FolderListCheck Then
+            If Not McInstanceListForceRefresh AndAlso Val(ReadIni(McFolderIni(PathMc), "InstanceCache")) = FolderListCheck Then
                 'Cache can be used
                 Dim Result = InitMcInstanceListWithCache(PathMc)
                 If Result Is Nothing Then
@@ -992,7 +1076,7 @@ ExitDataLoad:
 Reload:
                 McInstanceListForceRefresh = False
                 Logger.Info("文件夹列表变更，重载所有版本")
-                WriteIni(PathMc & "PCL.ini", "InstanceCache", FolderListCheck)
+                WriteIni(McFolderIni(PathMc), "InstanceCache", FolderListCheck)
                 McInstanceList = InitMcInstanceListWithoutCache(PathMc)
             End If
             IsFirstMcInstanceListLoad = False
@@ -1002,7 +1086,7 @@ OnLoaded:
             If Loader.IsCanceled Then Return
             If McInstanceList.Any(Function(v) v.Key <> McInstanceCardType.Error) Then
                 'Try to read the stored selection
-                Dim SavedSelection As String = ReadIni(PathMc & "PCL.ini", "Version")
+                Dim SavedSelection As String = ReadIni(McFolderIni(PathMc), "Version")
                 If SavedSelection <> "" Then
                     For Each Card As KeyValuePair(Of McInstanceCardType, List(Of McInstance)) In McInstanceList
                         For Each Instance As McInstance In Card.Value
@@ -1026,7 +1110,7 @@ OnLoaded:
             End If
         Catch ex As Exception
             If Loader.IsCanceled OrElse ex.IsCanceled Then Return '#5617
-            WriteIni(PathMc & "PCL.ini", "InstanceCache", "") 'Require reloading next time
+            WriteIni(McFolderIni(PathMc), "InstanceCache", "") 'Require reloading next time
             Logger.Error(ex, "加载 .minecraft 版本列表失败")
         End Try
     End Sub
@@ -1035,14 +1119,14 @@ OnLoaded:
     Private Function InitMcInstanceListWithCache(Folder As String) As Dictionary(Of McInstanceCardType, List(Of McInstance))
         Dim Results As New Dictionary(Of McInstanceCardType, List(Of McInstance))
         Try
-            Dim CardCount As Integer = ReadIni(Folder & "PCL.ini", "CardCount", -1)
+            Dim CardCount As Integer = ReadIni(McFolderIni(Folder), "CardCount", -1)
             If CardCount = -1 Then Return Nothing
             For i = 0 To CardCount - 1
-                Dim CardType As McInstanceCardType = ReadIni(Folder & "PCL.ini", "CardKey" & (i + 1), ":")
+                Dim CardType As McInstanceCardType = ReadIni(McFolderIni(Folder), "CardKey" & (i + 1), ":")
                 Dim InstanceList As New List(Of McInstance)
 
                 'Read instances in a loop
-                For Each VersionName As String In ReadIni(Folder & "PCL.ini", "CardValue" & (i + 1), ":").Split(":")
+                For Each VersionName As String In ReadIni(McFolderIni(Folder), "CardValue" & (i + 1), ":").Split(":")
                     If VersionName = "" Then Continue For
                     Dim FolderVersions As String = $"{Folder}versions\{VersionName}\"
                     If FileUtils.Exists(FolderVersions & ".pclignore") Then
@@ -1310,14 +1394,14 @@ OnLoaded:
 
 #End Region
 #Region "Save card cache"
-        WriteIni(Folder & "PCL.ini", "CardCount", Results.Count)
+        WriteIni(McFolderIni(Folder), "CardCount", Results.Count)
         For i = 0 To Results.Count - 1
-            WriteIni(Folder & "PCL.ini", "CardKey" & (i + 1), Results.Keys(i))
+            WriteIni(McFolderIni(Folder), "CardKey" & (i + 1), Results.Keys(i))
             Dim Value As String = ""
             For Each Instance As McInstance In Results.Values(i)
                 Value += Instance.Name & ":"
             Next
-            WriteIni(Folder & "PCL.ini", "CardValue" & (i + 1), Value)
+            WriteIni(McFolderIni(Folder), "CardValue" & (i + 1), Value)
         Next
 #End Region
 

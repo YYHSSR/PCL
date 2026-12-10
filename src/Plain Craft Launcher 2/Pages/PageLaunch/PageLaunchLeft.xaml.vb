@@ -58,7 +58,7 @@ Public Class PageLaunchLeft
                 End Try
             End If
             'Ensure the Minecraft version exists
-            Dim Selection As String = ReadIni(McFolderSelected & "PCL.ini", "Version")
+            Dim Selection As String = ReadIni(McFolderIni(McFolderSelected), "Version")
             Dim Instance As McInstance = If(Selection = "", Nothing, New McInstance(Selection))
             If Instance Is Nothing OrElse Not PathUtils.IsParentOf(McFolderSelected, Instance.PathVersion) OrElse Not Instance.Check() Then
                 'Invalid version

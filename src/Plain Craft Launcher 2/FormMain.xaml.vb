@@ -111,9 +111,8 @@ Public Class FormMain
         HwndSource.AddHook(New Interop.HwndSourceHook(AddressOf WndProc))
         AniStart({
             AaCode(Sub() AniControlEnabled -= 1, 50),
-            AaOpacity(Me, 1, 250, 100),
-            AaDouble(Sub(i) TransformPos.Y += i, -TransformPos.Y, 600, 100, New AniEaseOutBack(AniEasePower.Weak)),
-            AaDouble(Sub(i) TransformRotate.Angle += i, -TransformRotate.Angle, 500, 100, New AniEaseOutBack(AniEasePower.Weak)),
+            AaOpacity(Me, 1, 150),
+            AaDouble(Sub(i) TransformPos.Y += i, -TransformPos.Y, 220, 0, New AniEaseOutFluent(AniEasePower.Weak)),
             AaCode(
             Sub()
                 PanBack.RenderTransform = Nothing
@@ -253,7 +252,7 @@ Public Class FormMain
                 WriteDiagnostics()
                 Logger.Info("请保留本地日志，用于诊断启动器问题。")
                 IsLogShown = True
-                StartProcess(Paths.Base & "PCL\Log1.txt")
+                StartProcess(PathData & "Log1.txt")
             End If
             Thread.Sleep(500) 'Prevent PCL from being killed before Notepad opens
         End If

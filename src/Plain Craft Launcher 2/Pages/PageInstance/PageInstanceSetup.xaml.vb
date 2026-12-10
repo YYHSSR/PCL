@@ -323,7 +323,7 @@ PreFin:
     'TODO: does dragging to change third-party login leave the instance list cache stale?
     Public Shared Sub OnVersionServerLoginChanged(Type As Integer)
         If FrmInstanceSetup Is Nothing Then Return
-        WriteIni(McFolderSelected & "PCL.ini", "InstanceCache", "")
+        WriteIni(McFolderIni(McFolderSelected), "InstanceCache", "")
         If PageInstanceLeft.Instance Is Nothing Then Return
         PageInstanceLeft.Instance = New McInstance(PageInstanceLeft.Instance.Name).Load()
         LoaderFolderRun(McInstanceListLoader, McFolderSelected, LoaderFolderRunType.ForceRun, MaxDepth:=1, ExtraPath:="versions\")

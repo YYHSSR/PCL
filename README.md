@@ -53,6 +53,7 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 | 微软登录 | 为启动器进程设置你自己的 `PCL_MS_CLIENT_ID` 环境变量后重启 |
 | CurseForge | 在「设置 → 其他 → 社区资源」保存你自己的 API Key，或设置 `PCL_CURSEFORGE_API_KEY`（环境变量优先）。保存的 Key 使用 DPAPI 加密。Modrinth 无需 Key |
 | 配置 | 使用 `PCL2Local` 标识；账号凭据通过 DPAPI 绑定到当前 Windows 用户 |
+| 数据位置 | 日志、本地设置和各游戏文件夹的状态保存在 `%APPDATA%\PCL2Local\`，缓存在 `%TEMP%\PCL2Local\`；EXE 旁边不再生成 `PCL` 文件夹，`.minecraft` 根目录只保留游戏需要的文件夹（如 `versions`）。旧版留下的 `PCL` 文件夹会在首次启动时自动迁移并移除 |
 
 > 不要在公共电脑上保存微软账号。把程序复制给其他 Windows 用户时，账号凭据不会跟着迁移，也无法被对方解密。
 
@@ -86,7 +87,6 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 
 | 路径 | 内容 |
 |:---|:---|
-| `SKILL/` | 开发约定 |
 | `src/Plain Craft Launcher 2/` | 主程序（VB.NET / WPF） |
 | `src/PCLCS/` | C# 业务模型与辅助代码 |
 | `src/MeloongCore/` | 基础库源码 |

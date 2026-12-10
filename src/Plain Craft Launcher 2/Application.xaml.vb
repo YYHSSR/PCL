@@ -14,7 +14,7 @@ Public Class Application
             MeloongCore.Wpf.Main.Init()
             If Not e.Args.Contains("--gpu") Then 'When invoked from the command line, skip the single-instance check and log rotation (#9137)
                 WaitingMutex(e)
-                Logger.Instance = New PclLogger With {.logFolder = Paths.Base & "PCL\", .MinLevel = If(ModeDebug, LogLevel.Trace, LogLevel.Info)}
+                Logger.Instance = New PclLogger With {.logFolder = PathData, .MinLevel = If(ModeDebug, LogLevel.Trace, LogLevel.Info)}
             End If
             'Raise the main thread priority
             Thread.CurrentThread.Priority = ThreadPriority.Highest
@@ -45,18 +45,16 @@ Public Class Application
             End If
             'Initialize the folder structure
             Try
-                DirectoryUtils.Create(Paths.Base & "PCL\")
-                CheckPermissionWithException(Paths.Base & "PCL\")
+                DirectoryUtils.Create(PathData)
+                CheckPermissionWithException(PathData)
             Catch ex As Exception
-                MsgBox($"PCL 无法使用当前文件夹（{Paths.Base}PCL\）。" & vbCrLf &
+                MsgBox($"PCL 无法使用数据文件夹（{PathData}）。" & vbCrLf &
                   "错误原因：" & ex.GetDisplay(True) & vbCrLf & vbCrLf &
-                  "请尝试：" & vbCrLf &
-                  "1. 将 PCL 移动到其他文件夹" & If(PathUtils.GetDiskName(Paths.Base) = "C"c, "，例如 C 盘和桌面以外的其他位置。", "。") & vbCrLf &
-                  "2. 删除当前目录中的 PCL 文件夹，然后再试。" & vbCrLf &
-                  "3. 右键 PCL 选择属性，打开 兼容性 中的 以管理员身份运行此程序。",
+                  "请检查该文件夹的权限，或删除它后再试。",
                 MsgBoxStyle.Critical, "运行环境错误")
                 Environment.[Exit](ProcessReturnValues.Cancel)
             End Try
+            MigrateLegacyDataFolder()
 RetryCacheCheck:
             Try
                 DirectoryUtils.Create(PathTemp)
@@ -71,7 +69,6 @@ RetryCacheCheck:
                 End If
             End Try
             DirectoryUtils.Create(PathTemp & "Cache\")
-            DirectoryUtils.Create(Paths.AppDataThenName)
             'Set ToolTipService defaults
             ToolTipService.InitialShowDelayProperty.OverrideMetadata(GetType(DependencyObject), New FrameworkPropertyMetadata(100))
             'Set network configuration defaults
@@ -115,6 +112,37 @@ RetryCacheCheck:
             End Try
             MsgBox(ex.GetDisplay(True) & vbCrLf & "PCL 所在路径：" & If(String.IsNullOrEmpty(FilePath), "获取失败", FilePath), MsgBoxStyle.Critical, "PCL 初始化错误")
             FormMain.EndProgramForce(ProcessReturnValues.Exception)
+        End Try
+    End Sub
+    ''' <summary>
+    ''' Older builds kept their data in a "PCL" folder next to the EXE. Moves the settings into <see cref="PathData"/>,
+    ''' deletes the files the launcher generated there, and removes the folder once it is empty.
+    ''' Unknown files are left alone.
+    ''' </summary>
+    Private Shared Sub MigrateLegacyDataFolder()
+        Dim OldFolder As String = Paths.Base & "PCL\"
+        Try
+            If Not Directory.Exists(OldFolder) OrElse PathUtils.IsSame(OldFolder, PathData) Then Return
+            Dim OldSetup As String = OldFolder & "Setup.ini"
+            If File.Exists(OldSetup) AndAlso Not File.Exists(PathData & "Setup.ini") Then
+                File.Move(OldSetup, PathData & "Setup.ini")
+                Logger.Info($"已将旧设置文件迁移到：{PathData}Setup.ini")
+            End If
+            Dim GeneratedFile As New Text.RegularExpressions.Regex("^(Log\d+\.txt|LatestLaunch\.bat|libwebp\.dll|libjlw-.+\.dll|JavaWrapper\.jar|LwjglUnsafeAgent\.jar|nide8auth\.jar|authlib-injector\.jar)$", Text.RegularExpressions.RegexOptions.IgnoreCase)
+            For Each FilePath In Directory.GetFiles(OldFolder)
+                If Not GeneratedFile.IsMatch(Path.GetFileName(FilePath)) Then Continue For
+                Try
+                    File.Delete(FilePath)
+                Catch ex As Exception
+                    Logger.Warn(ex, $"删除旧数据文件失败：{FilePath}")
+                End Try
+            Next
+            If Not Directory.EnumerateFileSystemEntries(OldFolder).Any() Then
+                Directory.Delete(OldFolder)
+                Logger.Info($"已移除旧数据文件夹：{OldFolder}")
+            End If
+        Catch ex As Exception
+            Logger.Warn(ex, $"迁移旧数据文件夹失败：{OldFolder}")
         End Try
     End Sub
     ''' <summary>
