@@ -1,0 +1,10 @@
+# `cargo dev` builds the client and the preparer the way PCL does.
+[alias]
+dev = "build --profile fast -p horizon-game -p horizon-prepare"
+
+# rustc's parallel front end (unstable, so the stable compiler needs RUSTC_BOOTSTRAP).
+[env]
+RUSTC_BOOTSTRAP = "1"
+
+[build]
+rustflags = ["-Zthreads=8"]

@@ -485,6 +485,10 @@ Public Class PageInstanceExport
                 For Each SubFolder In Folder.EnumerateDirectories("*", SearchOption.TopDirectoryOnly)
                     'Skip bulky folders that are useless here to speed up the search
                     If {"assets", "versions", "libraries"}.Contains(SubFolder.Name) AndAlso PathUtils.IsSame(PathIndie, Folder.FullName) Then Continue For
+                    If PathUtils.IsSame(Folder.FullName, LocalJavaFolder) AndAlso
+                        (PathUtils.IsSame(SubFolder.FullName, LauncherDataPath) OrElse
+                         PathUtils.IsSame(SubFolder.FullName, JavaUtils.LocalRuntimeFolder) OrElse
+                         SubFolder.Name.StartsWith(".launcher-legacy-", StringComparison.OrdinalIgnoreCase)) Then Continue For
                     If {"structureCacheV1", ".fabric", ".git", "avatar-cache", "cosmetic-cache"}.Contains(SubFolder.Name) Then Continue For
                     SearchFolder(SubFolder)
                 Next

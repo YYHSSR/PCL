@@ -14,7 +14,8 @@ Public Class Application
             MeloongCore.Wpf.Main.Init()
             If Not e.Args.Contains("--gpu") Then 'When invoked from the command line, skip the single-instance check and log rotation (#9137)
                 WaitingMutex(e)
-                Logger.Instance = New PclLogger With {.logFolder = Paths.Base & "PCL\", .MinLevel = If(ModeDebug, LogLevel.Trace, LogLevel.Info)}
+                MigrateLocalFolders()
+                Logger.Instance = New PclLogger With {.logFolder = LauncherDataPath, .MinLevel = If(ModeDebug, LogLevel.Trace, LogLevel.Info)}
             End If
             'Raise the main thread priority
             Thread.CurrentThread.Priority = ThreadPriority.Highest
@@ -45,14 +46,14 @@ Public Class Application
             End If
             'Initialize the folder structure
             Try
-                DirectoryUtils.Create(Paths.Base & "PCL\")
-                CheckPermissionWithException(Paths.Base & "PCL\")
+                DirectoryUtils.Create(LauncherDataPath)
+                CheckPermissionWithException(LauncherDataPath)
             Catch ex As Exception
-                MsgBox($"PCL 无法使用当前文件夹（{Paths.Base}PCL\）。" & vbCrLf &
+                MsgBox($"PCL 无法使用启动器数据目录（{LauncherDataPath}）。" & vbCrLf &
                   "错误原因：" & ex.GetDisplay(True) & vbCrLf & vbCrLf &
                   "请尝试：" & vbCrLf &
                   "1. 将 PCL 移动到其他文件夹" & If(PathUtils.GetDiskName(Paths.Base) = "C"c, "，例如 C 盘和桌面以外的其他位置。", "。") & vbCrLf &
-                  "2. 删除当前目录中的 PCL 文件夹，然后再试。" & vbCrLf &
+                  "2. 检查启动器数据目录的写入权限，然后再试。" & vbCrLf &
                   "3. 右键 PCL 选择属性，打开 兼容性 中的 以管理员身份运行此程序。",
                 MsgBoxStyle.Critical, "运行环境错误")
                 Environment.[Exit](ProcessReturnValues.Cancel)

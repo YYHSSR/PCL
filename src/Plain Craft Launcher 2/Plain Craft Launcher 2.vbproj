@@ -372,6 +372,22 @@
       <DependentUpon>PageSetupSystem.xaml</DependentUpon>
     </Compile>
     <Compile Include="Pages\PageSetup\SettingService.vb" />
+    <Compile Include="Pages\PageRust\PageRustLeft.xaml.vb">
+      <DependentUpon>PageRustLeft.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\PageRust\PageRustLaunch.xaml.vb">
+      <DependentUpon>PageRustLaunch.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\PageRust\PageRustInstance.xaml.vb">
+      <DependentUpon>PageRustInstance.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\PageRust\PageRustDownload.xaml.vb">
+      <DependentUpon>PageRustDownload.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\PageRust\PageRustSetup.xaml.vb">
+      <DependentUpon>PageRustSetup.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Modules\ModRust.vb" />
     <Compile Include="Pages\PageSpeedLeft.xaml.vb">
       <DependentUpon>PageSpeedLeft.xaml</DependentUpon>
     </Compile>
@@ -590,6 +606,26 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Pages\PageSetup\PageSetupSystem.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Pages\PageRust\PageRustLeft.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Pages\PageRust\PageRustLaunch.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Pages\PageRust\PageRustInstance.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Pages\PageRust\PageRustDownload.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Pages\PageRust\PageRustSetup.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

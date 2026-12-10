@@ -20,7 +20,7 @@
 
 PCL-YYH 是 YYH 基于龙腾猫跃（LTCat）的 PCL2 源代码制作的个人游玩分支，不是 PCL 官方版本，也未获得官方认可或背书。
 
-PCL-YYH 是面向个人使用的 Minecraft: Java Edition 启动器分支，基于 **PCL 2.14.0.0** 源码继续开发。
+PCL-YYH 基于 **PCL 2.14.0.0**，在同一个窗口提供 Minecraft Java 版和 Horizon Rust 版入口。
 
 它保留了 PCL2 的启动、下载、实例管理、Java 检测、账号登录、Mod 管理与整合包安装能力，同时做减法：固定简体中文、精简顶栏、移除联机与个性化、关闭自动更新与遥测，并把下载引擎和界面性能收紧。
 
@@ -34,11 +34,12 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 |:---|:---|
 | **龙腾猫跃（LTCat）** | PCL / PCL2 原作者；上游代码与设计的作者 |
 | **PCL / MeloongCore 贡献者** | 上游启动器与基础库的开发者、测试者、文档与资源贡献者 |
+| **Horizon 团队与贡献者** | Rust 客户端、渲染器和资源准备工具 |
 | **YYH** | 本分支维护者：方向、功能取舍、测试与发布 |
 | **Claude（Anthropic）** | AI 协作：代码审查、下载引擎性能与并发修复 |
 | **ChatGPT / Codex（OpenAI）** | AI 协作：实现与问题排查 |
 
-上游项目：[PCL](https://github.com/Meloong-Git/PCL) · [MeloongCore](https://github.com/Meloong-Git/MeloongCore)
+上游项目：[PCL](https://github.com/Meloong-Git/PCL) · [MeloongCore](https://github.com/Meloong-Git/MeloongCore) · [Horizon](https://gitlab.com/horizon-rust/horizon)
 
 > 上游作者与贡献者始终是本项目的前置来源。PCL-YYH 与龙腾猫跃、PCL 团队、Anthropic、OpenAI 均无隶属或官方背书关系；AI 工具仅作为开发协作致谢，不作为著作权主体。
 
@@ -60,12 +61,18 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 
 | 方向 | 改动 |
 |:---|:---|
-| **界面** | 固定为简体中文，没有语言切换；顶栏只保留「启动」「下载」「设置」；移除「更多」页（帮助、关于、反馈、投票、百宝箱），上游署名与链接集中放在 README 顶部和许可证中 |
+| **界面** | 固定简体中文，顶栏提供「启动」「下载」「Rust」「设置」 |
 | **联机** | 完全移除联机（Link）：相关页面、设置、邀请码处理以及「加入房间」自定义事件 |
 | **个性化** | 移除主题切换、自定义主页、背景图片、背景音乐和功能隐藏，界面使用固定样式 |
 | **设置** | 「其他」设置页只保留「下载」和「社区资源」；移除无障碍、启动器与调试选项、自动更新、公告、设置导入导出、遥测和愚人节功能 |
 | **安全** | 移除「始终校验证书」开关；HTTPS 始终使用 .NET 默认的证书校验 |
 | **性能** | 收紧下载队列、动画、列表刷新、内存回收与计时器释放，详见下一节 |
+
+## Rust 单人版
+
+在「Rust → 下载与编译」中编译 Horizon 26.3，需要 Rust 和 Visual Studio C++ Build Tools。资源准备使用 JDK 25，以及你已有的对应版本 Minecraft 文件。资源就绪后，可以在「Rust → 启动」打开本地单人世界。更多说明见 [Rust 入口文档](AI/docs/rust-tab.md)。
+
+Java 版的本地目录为 `.minecraft-java/`，启动器日志和配置放在 `.minecraft-java/.launcher/`。Rust 版的数据放在 `.minecraft-rust/`，运行文件放在 `rust/runtime/`。
 
 ## Minecraft 1.20.1 + Forge
 
@@ -93,13 +100,14 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 | `src/Tests/` | 冒烟测试与性能工具 |
 | `src/Plain Craft Launcher 2.sln` | 解决方案 |
 | `src/build.ps1` | 构建入口 |
+| `rust/` | Horizon 源码和资源准备器 |
 | `ysm/` | YSM（Yes Steve Model）玩家模型文件 |
 | `PCL-YYH.exe` | 打包好的启动器 |
 | `README.md` / `LICENSE` | 文档与许可 |
 
 ## 构建
 
-安装 .NET 9 SDK，在仓库根目录运行：
+安装 .NET 10 SDK，在仓库根目录运行：
 
 ```powershell
 & ./src/build.ps1 -Configuration Release -RunTests -LaunchCheck
@@ -116,6 +124,8 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 构建产物位于 `src/Plain Craft Launcher 2/bin/`。分发时复制主 EXE 并重命名为 `PCL-YYH.exe`。所有项目依赖都已嵌入 EXE，外部只依赖系统的 .NET Framework 和游戏用 Java。
 
 ## 许可与上游协议
+
+Horizon 原有的许可和第三方声明随源码保留。见 [Horizon 许可](rust/LICENSE) 和 [第三方声明](rust/THIRD_PARTY_NOTICES.md)。
 
 PCL-YYH **不是**一个重新授权整个 PCL2 的项目。它分成三层：
 

@@ -1,0 +1,79 @@
+<local:MyPageRight
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d" x:Class="PageRustInstance"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel x:Name="PanMain" Margin="25,10">
+            <local:MyCard Margin="0,15" Title="实例">
+                <StackPanel Margin="25,40,25,15">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="当前实例" Margin="0,0,25,0" />
+                        <local:MyComboBox x:Name="ComboInstance" Grid.Column="1" Height="30" />
+                    </Grid>
+                    <TextBlock x:Name="LabInstance" Margin="0,10,0,0" TextWrapping="Wrap" Opacity="0.6" Text="" />
+                    <WrapPanel Margin="0,3,0,0">
+                        <local:MyButton x:Name="BtnCreate" Text="新建实例" MinWidth="120" Padding="13,0" Margin="0,10,15,0" Height="35" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnRename" Text="重命名" MinWidth="100" Padding="13,0" Margin="0,10,15,0" Height="35" />
+                        <local:MyButton x:Name="BtnFolder" Text="打开文件夹" MinWidth="120" Padding="13,0" Margin="0,10,15,0" Height="35" />
+                        <local:MyButton x:Name="BtnDelete" Text="删除实例" MinWidth="100" Padding="13,0" Margin="0,10,15,0" Height="35" ColorType="Red" />
+                    </WrapPanel>
+                </StackPanel>
+            </local:MyCard>
+            <local:MyCard Margin="0,0,0,15" Title="实例窗口设置">
+                <StackPanel Margin="25,40,25,15">
+                    <local:MyCheckBox x:Name="CheckGlobal" Height="28" Text="使用 Rust → 设置 中的全局窗口设置" />
+                    <Grid x:Name="PanWindow" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="90" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="窗口模式" Margin="0,0,25,0" />
+                        <local:MyComboBox x:Name="ComboWindow" Grid.Column="1" Height="30">
+                            <local:MyComboBoxItem Content="默认（1280 × 720）" />
+                            <local:MyComboBoxItem Content="自定义大小" />
+                            <local:MyComboBoxItem Content="全屏" />
+                        </local:MyComboBox>
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="宽" Margin="15,0,8,0" />
+                        <local:MyTextBox x:Name="TextWidth" Grid.Column="3" Height="30" />
+                        <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="高" Margin="15,0,8,0" />
+                        <local:MyTextBox x:Name="TextHeight" Grid.Column="5" Height="30" />
+                    </Grid>
+                </StackPanel>
+            </local:MyCard>
+            <local:MyCard Margin="0,0,0,15" Title="内容管理">
+                <StackPanel Margin="25,40,25,15">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="类型" Margin="0,0,25,0" />
+                        <local:MyComboBox x:Name="ComboKind" Grid.Column="1" Height="30">
+                            <local:MyComboBoxItem Content="资源包" Tag="resourcepacks" IsSelected="True" />
+                            <local:MyComboBoxItem Content="光影包" Tag="shaderpacks" />
+                            <local:MyComboBoxItem Content="Rust 模组" Tag="horizon-mods" />
+                            <local:MyComboBoxItem Content="存档" Tag="saves" />
+                        </local:MyComboBox>
+                    </Grid>
+                    <WrapPanel Margin="0,3,0,0">
+                        <local:MyButton x:Name="BtnImport" Text="从文件导入" MinWidth="120" Padding="13,0" Margin="0,10,15,0" Height="35" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnKindFolder" Text="打开文件夹" MinWidth="120" Padding="13,0" Margin="0,10,15,0" Height="35" />
+                    </WrapPanel>
+                    <TextBlock x:Name="LabContentEmpty" Margin="0,15,0,5" Opacity="0.5" Text="这里还没有内容。" Visibility="Collapsed" />
+                    <StackPanel x:Name="PanContent" Margin="-5,12,-5,0" />
+                    <TextBlock Margin="0,8,0,0" Opacity="0.5" FontSize="12" TextWrapping="Wrap" Text="点击条目可启用或禁用（存档除外）；禁用的内容会移到实例内的 .pcl-disabled 文件夹，删除会移入回收站。" />
+                </StackPanel>
+            </local:MyCard>
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>

@@ -130,12 +130,20 @@ public static class JavaUtils {
 
     #region Search
 
+    public const string LocalGameFolderName = ".minecraft-java";
+    public static string LocalRuntimeFolder => Paths.Base + LocalGameFolderName + @"\runtime\";
+
+    public static bool IsManagedRuntime(string path) =>
+        PathUtils.IsParentOf(LocalRuntimeFolder, path) ||
+        PathUtils.IsParentOf(Paths.AppData + @".minecraft\runtime\", path);
+
     /// <summary>
     /// List of folders containing a complete Java.
     /// </summary>
     internal static readonly Lazy<List<string>> CandidateFolders = new(() => {
         List<string> folders = [
-            Paths.AppData + @".minecraft\runtime\", // This is also where PCL downloads Java
+            LocalRuntimeFolder,
+            Paths.AppData + @".minecraft\runtime\",
             Paths.AppData + @".hmcl\java\",
             Paths.AppData + @"ATLauncher\runtimes\minecraft\",
             Paths.AppData + @"ModrinthApp\meta\java_versions\",
@@ -202,7 +210,7 @@ public static class JavaUtils {
                         string targetFolder = PathUtils.AddSlashSuffix(PathUtils.ForCompare(PathUtils.RemoveLastPart(file)));
                         // Whether the folder contains a reparse point (such as a symbolic link)
                         static bool HasReparsePoint(FileSystemInfo info) {
-                            if (PathUtils.IsParentOf(Paths.AppData + @".minecraft\runtime\", info.FullName)) return false; // Do not scan PCL's download path (#8928)
+                            if (IsManagedRuntime(info.FullName)) return false;
                             do {
                                 if (info.Attributes.HasFlagF(FileAttributes.ReparsePoint)) return true;
                                 info = info is FileInfo fileInfo ? fileInfo.Directory : ((DirectoryInfo) info).Parent;
