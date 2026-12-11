@@ -148,6 +148,7 @@ EndHint:
         ''' Login mode: the JSON returned in login step 1.
         ''' </summary>
         Public Content As Object
+        Friend MicrosoftClientId As String
         ''' <summary>
         ''' Input mode: input validation rules.
         ''' </summary>

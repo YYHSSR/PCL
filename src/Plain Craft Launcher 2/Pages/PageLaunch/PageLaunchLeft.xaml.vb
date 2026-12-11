@@ -36,7 +36,7 @@ Public Class PageLaunchLeft
                 Else
                     Logger.Warn($"Minecraft 文件夹无效，该文件夹已不存在：{McFolderSelected}")
                 End If
-                McFolderListLoader.WaitForExit(IsForceRestart:=True)
+                McFolderListLoader.WaitForExit(0)
                 McFolderSelected = McFolderList.First.Location
             End If
             'Auto modpack install
@@ -78,7 +78,8 @@ Public Class PageLaunchLeft
                 IsLoadFinished = True
                 RefreshButtonsUI()
                 RefreshPage(False, False) 'The selected version may have changed, so refresh again
-                If McLoginAble() = "" Then McLoginLoader.Start() 'Auto login
+                'Set up a local account without starting a network login while opening the launcher.
+                If Settings.Get(Of McLoginType)("LoginType") = McLoginType.Legacy AndAlso McLoginAble() = "" Then McLoginLoader.Start()
                 'Used by automated tests to check that the generated program runs
                 If Environment.CommandLine.Contains("--test") Then
                     RunInThread(

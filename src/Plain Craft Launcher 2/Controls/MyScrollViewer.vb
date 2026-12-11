@@ -32,7 +32,7 @@ Public Class MyScrollViewer
         If FrmMain IsNot Nothing AndAlso (e.VerticalChange OrElse e.ViewportHeightChange) Then FrmMain.BtnExtraBack.ShowRefresh()
     End Sub
     Private Sub MyScrollViewer_IsVisibleChanged(sender As Object, e As DependencyPropertyChangedEventArgs) Handles Me.IsVisibleChanged
-        FrmMain.BtnExtraBack.ShowRefresh()
+        FrmMain?.BtnExtraBack?.ShowRefresh()
     End Sub
 
     Public ScrollBar As MyScrollBar

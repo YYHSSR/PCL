@@ -3,6 +3,7 @@ Public Class MyMsgLogin
     Private UserCode As String 'Device code the user must enter on the web page
     Private DeviceCode As String 'Device code used for polling
     Private Website As String 'URL of the verification page
+    Private ReadOnly CodeAge As Stopwatch = Stopwatch.StartNew()
 
 #Region "Dialog"
 
@@ -35,7 +36,7 @@ Public Class MyMsgLogin
                 AaDouble(Sub(i) TransformRotate.Angle += i, -TransformRotate.Angle, 300, 60, New AniEaseOutFluent(AniEasePower.Weak))
             }, "MyMsgBox " & Uuid)
             'Log the dialog
-            Logger.Info($"登录弹窗：{LabTitle.Text}{vbCrLf}{LabCaption.Text}")
+            Logger.Info("已显示微软设备码登录弹窗")
         Catch ex As Exception
             Logger.Error(ex, "登录弹窗加载失败", LogBehavior.Toast)
         End Try
@@ -100,18 +101,27 @@ Public Class MyMsgLogin
         If MyConverter.IsExited Then Return
         OpenWebsite(Website)
         ClipboardSet(UserCode)
-        Thread.Sleep((Data("interval").ToObject(Of Integer) - 1) * 1000)
+        Dim Interval = TimeSpan.FromSeconds(Math.Max(1, If(Data("interval")?.ToObject(Of Integer)(), 5)))
+        Dim Lifetime = TimeSpan.FromSeconds(Data("expires_in").ToObject(Of Integer)())
         'Poll
         Dim UnknownFailureCount As Integer = 0
         Do While Not MyConverter.IsExited
+            Dim NextPoll = CodeAge.Elapsed + Interval
+            While Not MyConverter.IsExited AndAlso CodeAge.Elapsed < NextPoll AndAlso CodeAge.Elapsed < Lifetime
+                Thread.Sleep(200)
+            End While
+            If MyConverter.IsExited Then Return
+            If CodeAge.Elapsed >= Lifetime Then
+                Finished(New Exception("$设备代码已过期，请重新登录。"))
+                Return
+            End If
             Try
                 Dim Result = NetRequestByClient(
                     "https://login.microsoftonline.com/consumers/oauth2/v2.0/token", HttpMethod.Post,
                     Content:=
                         "grant_type=urn:ietf:params:oauth:grant-type:device_code" & "&" &
-                        "client_id=" & OAuthClientId & "&" &
-                        "device_code=" & DeviceCode & "&" &
-                        "scope=XboxLive.signin%20offline_access",
+                        "client_id=" & MyConverter.MicrosoftClientId & "&" &
+                        "device_code=" & StringUtils.FormUrlEscape(DeviceCode),
                     ContentType:="application/x-www-form-urlencoded",
                     Timeout:=5000 + UnknownFailureCount * 5000,
                     MakeLog:=False, RequireJson:=True)
@@ -141,14 +151,16 @@ Public Class MyMsgLogin
                         Finished(New RestartException)
                         Return
                     ElseIf Response.Contains("authorization_pending") Then
-                        Thread.Sleep(2000)
+                        UnknownFailureCount = 0
+                        Continue Do
+                    ElseIf Response.Contains("slow_down") Then
+                        Interval += TimeSpan.FromSeconds(5)
                         Continue Do
                     End If
                 End If
                 If UnknownFailureCount <= 2 Then
                     UnknownFailureCount += 1
                     Logger.Warn(ex, $"登录轮询第 {UnknownFailureCount} 次失败")
-                    Thread.Sleep(2000)
                 Else
                     Finished(New Exception("登录轮询失败", ex))
                     Return

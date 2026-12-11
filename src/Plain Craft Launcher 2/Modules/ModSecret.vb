@@ -5,8 +5,23 @@ Friend Module ModSecret
     'Keep the old dev build settings path to support account cache migration
     Friend Const DefaultSettingsProfile As String = "PCL2Local"
     Public ReadOnly RegFolder As String = GetSettingsProfile()
-    'ClientId used for Microsoft login
-    Public OAuthClientId As String = If(Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID"), "")
+    Friend Function NormalizeMicrosoftClientId(Value As String) As String
+        Dim Id As Guid
+        If Not Guid.TryParse(Value?.Trim(), Id) OrElse Id = Guid.Empty Then Return ""
+        Return Id.ToString("D")
+    End Function
+
+    Friend Function GetMicrosoftClientId() As String
+        Dim EnvironmentId = NormalizeMicrosoftClientId(Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID"))
+        If EnvironmentId <> "" Then Return EnvironmentId
+        Return NormalizeMicrosoftClientId(Settings.Get(Of String)("LoginMicrosoftClientId"))
+    End Function
+
+    Friend Function RequireMicrosoftClientId() As String
+        Dim ClientId = GetMicrosoftClientId()
+        If ClientId = "" Then Throw New InvalidOperationException("请在「设置 → 其他 → 微软正版登录」保存获准访问 Minecraft 服务的应用客户端 ID，然后重试。")
+        Return ClientId
+    End Function
 
 #Region "Network Authentication"
 

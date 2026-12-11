@@ -129,9 +129,6 @@ Public Class FormMain
             'Start the loader pool
             Try
                 JavaInit()
-                'PCL also uses this result to decide whether to download from the official source
-                'No input, matching what DlClientListLoader passes, so the download page reuses this result instead of requesting the list again
-                DlClientListMojangLoader.Start()
                 RunInNewThread(AddressOf TryClearTaskTemp, "TryClearTaskTemp", ThreadPriority.BelowNormal)
             Catch ex As Exception
                 Logger.Error(ex, "初始化加载池运行失败")
@@ -252,9 +249,7 @@ Public Class FormMain
                 WriteDiagnostics()
                 Logger.Info("请保留本地日志，用于诊断启动器问题。")
                 IsLogShown = True
-                StartProcess(PathData & "Log1.txt")
             End If
-            Thread.Sleep(500) 'Prevent PCL from being killed before Notepad opens
         End If
         Logger.Info($"程序已退出，返回值：{ReturnCode}")
         ConfigUtils.SaveAll()

@@ -7,10 +7,10 @@
     overrides/PCL/Setup.ini  仅携带实例的内存与 JVM/游戏参数设置（不含 Java 路径等本机信息）
 
   用法（在 PowerShell 中）：
-    & 'E:\PCL\AI\tools\pack-modpack.ps1'
-    & 'E:\PCL\AI\tools\pack-modpack.ps1' -IncludeSaves          # 连同存档一起打包
-    & 'E:\PCL\AI\tools\pack-modpack.ps1' -PackVersion 1.0 -OutDir 'D:\备份'
-    & 'E:\PCL\AI\tools\pack-modpack.ps1' -Instance 'E:\PCL\.minecraft\versions\你的实例名'
+    .\Tool\pack-modpack.ps1
+    .\Tool\pack-modpack.ps1 -IncludeSaves
+    .\Tool\pack-modpack.ps1 -PackVersion 1.0 -OutDir 'D:\备份'
+    .\Tool\pack-modpack.ps1 -Instance 'E:\PCL\.minecraft\versions\你的实例名'
 #>
 param(
     [string]$Instance,
@@ -24,8 +24,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$PclRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (-not $OutDir) { $OutDir = Join-Path $PclRoot 'AI\modpacks' }
+$PclRoot = Split-Path -Parent $PSScriptRoot
+if (-not $OutDir) { $OutDir = Join-Path $PclRoot 'Pack' }
 if (-not $Instance) {
     $versionsDir = Join-Path $PclRoot '.minecraft\versions'
     if (-not (Test-Path -LiteralPath $versionsDir)) { throw "未找到版本目录：$versionsDir（请使用 -Instance 指定实例路径）" }

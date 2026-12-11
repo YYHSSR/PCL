@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 using MeloongCore;
 using MeloongCore.Extensions;
+using Newtonsoft.Json.Linq;
 
 internal static class Program {
     private static int passed;
@@ -43,7 +44,6 @@ internal static class Program {
             app.InitializeComponent();
             app.ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
             // Pumping the dispatcher must not launch the real window or its network workers.
-            typeof(System.Windows.Application).GetField("_startupUri", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(app, null);
             app.Startup -= (System.Windows.StartupEventHandler)Delegate.CreateDelegate(typeof(System.Windows.StartupEventHandler), app,
                 typeof(PCL.Application).GetMethod("Application_Startup", BindingFlags.NonPublic | BindingFlags.Instance)!);
             Run("Embedded resolver does not return a parent DLL for satellite resources", () => {
@@ -362,16 +362,124 @@ internal static class Program {
                 foreach (System.Collections.DictionaryEntry entry in baml)
                     Check(!((string)entry.Key).Contains("pageother") && !((string)entry.Key).Contains("pagelink") && !((string)entry.Key).Contains("pagesetuplink"), "Removed XAML remains embedded");
             });
-            Run("Chinese-only settings XAML loads with exactly two cards", () => {
+            Run("Microsoft sign-in reads the saved ID and honors a valid environment override", () => {
+                var secret = typeof(PCL.Application).Assembly.GetType("PCL.ModSecret")!;
+                var getId = secret.GetMethod("GetMicrosoftClientId", BindingFlags.NonPublic | BindingFlags.Static)!;
+                string? savedEnvironment = Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID");
+                string savedId = Guid.NewGuid().ToString();
+                string overrideId = Guid.NewGuid().ToString();
+                try {
+                    Environment.SetEnvironmentVariable("PCL_MS_CLIENT_ID", null);
+                    Check((string)getId.Invoke(null, null)! == "", "An unconfigured build should have no application ID");
+                    PCL.Settings.Set("LoginMicrosoftClientId", savedId);
+                    Check((string)getId.Invoke(null, null)! == savedId, "The saved application ID was ignored");
+                    Environment.SetEnvironmentVariable("PCL_MS_CLIENT_ID", "not-an-application-id");
+                    Check((string)getId.Invoke(null, null)! == savedId, "An invalid environment value hid the saved ID");
+                    Environment.SetEnvironmentVariable("PCL_MS_CLIENT_ID", " " + overrideId + " ");
+                    Check((string)getId.Invoke(null, null)! == overrideId, "The environment override was ignored");
+                } finally {
+                    Environment.SetEnvironmentVariable("PCL_MS_CLIENT_ID", savedEnvironment);
+                    PCL.Settings.Set("LoginMicrosoftClientId", "");
+                }
+            });
+            Run("Updates select stable PCL-YYH releases and require a GitHub asset digest", () => {
+                var updater = typeof(PCL.Application).Assembly.GetType("PCL.LauncherUpdate")!;
+                var findUpdate = updater.GetMethod("FindUpdate", BindingFlags.NonPublic | BindingFlags.Static)!;
+                var releases = JArray.Parse("""
+                    [
+                      {"tag_name":"pack-chapter-of-yuusha-3"},
+                      {"tag_name":"v2.14.0.0-yyh"},
+                      {"tag_name":"v1.3.0","prerelease":true},
+                      {"tag_name":"v1.2.0","draft":true},
+                      {"tag_name":"v1.1.0","assets":[{
+                        "name":"PCL-YYH.exe","state":"uploaded","size":5000000,
+                        "browser_download_url":"https://github.com/YYHSSR/PCL/releases/download/v1.1.0/PCL-YYH.exe",
+                        "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      }]}
+                    ]
+                    """);
+                Check(findUpdate.Invoke(null, [releases, new Version(1, 0, 0)]) != null, "Stable update not found");
+                Check(findUpdate.Invoke(null, [releases, new Version(1, 1, 0)]) == null, "Unexpected prerelease, downgrade or repeat update");
+                ((JObject)releases[4]!["assets"]![0]!).Remove("digest");
+                try {
+                    findUpdate.Invoke(null, [releases, new Version(1, 0, 0)]);
+                    throw new Exception("An update without SHA-256 validation was accepted");
+                } catch (TargetInvocationException ex) when (ex.InnerException is InvalidDataException) { }
+            });
+            Run("The launch page retains Microsoft and offline sign-in", () => {
+                var page = new PCL.PageLaunchLeft();
+                Check(page.FindName("RadioLoginType0") is PCL.MyRadioButton && page.FindName("RadioLoginType5") is PCL.MyRadioButton,
+                    "A launch-page sign-in option is missing");
+            });
+            Run("Resource search debounces typing and waits for Chinese text composition", () => {
+                var page = new PCL.PageDownloadPack();
+                var resource = (PCL.PageResource)page.FindName("Content");
+                var input = (PCL.MyTextBox)resource.FindName("TextSearchName");
+                var sources = (PCL.MyComboBox)resource.FindName("ComboSearchSource");
+                var requests = new System.Collections.Concurrent.ConcurrentQueue<PCL.ResourceSearcher.SearchRequest>();
+                resource.Loader = new PCL.ModLoader.LoaderTask<PCL.ResourceSearcher.SearchRequest, int>("Search test", loader => requests.Enqueue(loader.Input));
+                var window = new System.Windows.Window {
+                    Content = page, Width = 840, Height = 560, Left = -20000, Top = -20000, Opacity = 0, ShowActivated = false, ShowInTaskbar = false
+                };
+                void PumpFor(int milliseconds) {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    PumpUntil(() => watch.ElapsedMilliseconds >= milliseconds, milliseconds + 1000);
+                }
+                void RaiseComposition(System.Windows.RoutedEvent kind) {
+                    var manager = System.Windows.Input.InputManager.Current;
+                    var composition = new System.Windows.Input.TextComposition(manager, input, "");
+                    input.RaiseEvent(new System.Windows.Input.TextCompositionEventArgs(manager.PrimaryKeyboardDevice, composition) { RoutedEvent = kind });
+                }
+                try {
+                    window.Show();
+                    PumpUntil(() => requests.Count == 1, 2500);
+                    sources.SelectedIndex = 2;
+                    input.Text = "s";
+                    PumpFor(125);
+                    input.Text = "sou";
+                    PumpUntil(() => requests.Count >= 2, 2500);
+                    Check(requests.Count == 2 && requests.Last().SearchText == "sou" &&
+                          (int)requests.Last().Sources == 2 && requests.Last().TargetResultCount == PCL.PageResource.PAGE_SIZE,
+                          "Typing did not issue one first-page request with the selected source");
+                    Check(!ReferenceEquals(requests.First().Storage, requests.Last().Storage), "New searches reused the prior result storage");
+
+                    RaiseComposition(System.Windows.Input.TextCompositionManager.PreviewTextInputStartEvent);
+                    input.Text = "xiang";
+                    PumpFor(520);
+                    Check(requests.Count == 2, "An unfinished IME composition made a search request");
+                    input.Text = "香草纪元";
+                    RaiseComposition(System.Windows.Input.TextCompositionManager.PreviewTextInputEvent);
+                    PumpUntil(() => requests.Count >= 3, 2500);
+                    Check(requests.Count == 3 && requests.Last().SearchText == "香草纪元", "Committed Chinese input did not start a search");
+
+                    input.Text = "";
+                    PumpUntil(() => requests.Count >= 4, 2500);
+                    Check(requests.Count == 4 && requests.Last().SearchText == "", "Clearing the field did not refresh the list");
+                    input.Text = "another query";
+                    window.Content = null;
+                    PumpFor(520);
+                    Check(requests.Count == 4, "A pending search ran after the page was closed");
+                } finally {
+                    window.Close();
+                }
+            });
+            Run("Chinese-only settings XAML loads with login and update controls", () => {
                 Check(System.Globalization.CultureInfo.CurrentCulture.Name == "zh-CN" && System.Globalization.CultureInfo.CurrentUICulture.Name == "zh-CN", "Launcher is not fixed to Chinese");
                 var page = new PCL.PageSetupSystem();
                 var panel = (System.Windows.Controls.StackPanel)page.FindName("PanMain");
-                Check(panel.Children.Count == 2 && ((PCL.MyCard)panel.Children[0]).Title == "下载" && ((PCL.MyCard)panel.Children[1]).Title == "社区资源", "Unexpected system settings cards");
+                Check(panel.Children.OfType<PCL.MyCard>().Select(card => card.Title)
+                    .SequenceEqual(new[] { "微软正版登录", "启动器更新", "下载", "社区资源" }), "Unexpected system settings cards");
+                Check(page.FindName("BtnLauncherUpdate") is PCL.MyButton && page.FindName("TextMicrosoftClientId") is System.Windows.Controls.TextBox,
+                    "Login and update controls are missing");
+                Check(page.FindName("BtnMicrosoftDocs") == null, "An in-app access request button remains");
                 var overall = new PCL.PageInstanceOverall();
                 Check(overall.FindName("PanDisplay") == null, "Instance personalization card remains");
                 _ = new PCL.PageLaunchRight();
                 var launch = new PCL.PageSetupLaunch();
                 var instanceSetup = new PCL.PageInstanceSetup();
+                var loginMethods = (PCL.MyComboBox)instanceSetup.FindName("ComboServerLogin");
+                Check(loginMethods.Items.OfType<PCL.MyComboBoxItem>().Any(item => Equals(item.Content, "仅离线登录")),
+                    "The instance offline login option is missing");
                 foreach (var control in new System.Windows.DependencyObject[] { launch, instanceSetup, page })
                     CheckSettingKeys(control);
                 _ = new PCL.PageInstanceExport();

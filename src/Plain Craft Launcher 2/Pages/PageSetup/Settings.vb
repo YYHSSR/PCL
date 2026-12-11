@@ -8,6 +8,7 @@ Public Class Settings
         New Setting("WindowWidth", 900),
         New Setting("HintDownloadThread", False, Source:=Sources.Registry),
         New Setting("ToolCurseForgeApiKey", "", Source:=Sources.Registry, Encrypted:=True),
+        New Setting("LoginMicrosoftClientId", "", Source:=Sources.Registry),
         New Setting("HintDownload", 0, Source:=Sources.Registry),
         New Setting("HintBuy", False, Source:=Sources.Registry),
         New Setting("HintUpdateMod", False, Source:=Sources.Registry),

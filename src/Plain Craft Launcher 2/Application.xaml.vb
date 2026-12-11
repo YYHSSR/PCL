@@ -7,6 +7,11 @@ Public Class Application
 
     'Startup
     Private Sub Application_Startup(sender As Object, e As StartupEventArgs) Handles Me.Startup
+        If e.Args.Length > 0 AndAlso e.Args(0) = "--apply-update" Then
+            Shutdown(LauncherUpdate.ApplyFromCommandLine(e.Args))
+            Return
+        End If
+        StartupUri = New Uri("/Plain Craft Launcher 2;component/FormMain.xaml", UriKind.Relative)
         Try
             'Core initialization
             IsLaunchCheck = e.Args.Contains("--launch-check") AndAlso RegFolder <> DefaultSettingsProfile
@@ -55,6 +60,7 @@ Public Class Application
                 Environment.[Exit](ProcessReturnValues.Cancel)
             End Try
             MigrateLegacyDataFolder()
+            LauncherUpdate.CleanupAfterUpdate(e.Args)
 RetryCacheCheck:
             Try
                 DirectoryUtils.Create(PathTemp)
@@ -166,7 +172,8 @@ RetryCacheCheck:
             End If
             'Bring the existing PCL window to the front
             If RegFolder = DefaultSettingsProfile Then
-                Dim WindowHwnd As IntPtr = FindWindow(Nothing, "Plain Craft Launcher　")
+                Dim WindowHwnd As IntPtr = FindWindow(Nothing, LauncherName)
+                If WindowHwnd = IntPtr.Zero Then WindowHwnd = FindWindow(Nothing, "Plain Craft Launcher　")
                 If WindowHwnd = IntPtr.Zero Then WindowHwnd = FindWindow(Nothing, "Plain Craft Launcher 2　")
                 If WindowHwnd <> IntPtr.Zero Then ShowWindowToTop(WindowHwnd)
                 Beep()

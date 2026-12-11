@@ -41,7 +41,7 @@ Public Class PageLoginMs
         Dim Result As McLoginMs = Nothing
         RunInUiWait(
         Sub()
-            If FrmLoginMs.ComboAccounts.SelectedIndex = 0 Then
+            If FrmLoginMs.ComboAccounts.SelectedIndex <= 0 Then
                 Result = New McLoginMs
             Else
                 Dim Item As MyListItem = FrmLoginMs.ComboAccounts.SelectedItem
@@ -63,8 +63,11 @@ Public Class PageLoginMs
     Public Function IsVaild() As String
         Return IsVaild(GetLoginData())
     End Function
-
     Private Sub BtnLogin_Click(sender As Object, e As EventArgs) Handles BtnLogin.Click
+        If GetMicrosoftClientId() = "" Then
+            Hint("请在「设置 → 其他 → 微软正版登录」保存应用客户端 ID。", HintType.Red)
+            Return
+        End If
         ComboAccounts.IsEnabled = False
         BtnLogin.IsEnabled = False
         BtnLogin.Text = "0%"
@@ -90,7 +93,7 @@ Public Class PageLoginMs
                 ElseIf ex.Message.StartsWithF("$") Then
                     Hint(ex.Message.TrimStart("$"), HintType.Red)
                 ElseIf TypeOf ex Is Security.Authentication.AuthenticationException AndAlso ex.Message.Contains("SSL/TLS") Then
-                    Logger.Error(ex, $"正版登录验证失败，请考虑在 [设置 → 其他] 中关闭 [在正版登录时验证 SSL 证书]，然后再试。{vbCrLf}{vbCrLf}原始错误信息：", LogBehavior.Alert)
+                    Logger.Error(ex, "无法建立与 Microsoft 的加密连接，请检查系统时间和网络后重试。", LogBehavior.Alert)
                 Else
                     Logger.Error(ex, "正版登录尝试失败", LogBehavior.Alert)
                 End If

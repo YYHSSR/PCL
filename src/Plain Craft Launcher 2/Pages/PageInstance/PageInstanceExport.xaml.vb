@@ -552,7 +552,7 @@ Public Class PageInstanceExport
             If DirectoryUtils.Exists(TargetInstance.PathVersion & "PCL\") Then DirectoryUtils.Copy(TargetInstance.PathVersion & "PCL\", OverridesFolder & "PCL\")
             WriteIni(OverridesFolder & "PCL\Setup.ini", "IsStar", False)
             'Copy the PCL executable (release build)
-            If IncludePCL Then FileUtils.Copy(PathExe, CacheFolder & "Plain Craft Launcher.exe")
+            If IncludePCL Then FileUtils.Copy(PathExe, CacheFolder & LauncherName & ".exe")
         End Sub) With {.ProgressWeight = 5})
 
 #End Region

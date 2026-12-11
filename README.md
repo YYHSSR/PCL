@@ -7,10 +7,10 @@
 <p>Windows x64 · .NET Framework 4.8 · VB.NET / WPF · 非官方分支</p>
 
 [![Upstream](https://img.shields.io/badge/upstream-PCL%202.14.0.0-2F80ED?style=flat-square)](https://github.com/Meloong-Git/PCL)
-[![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)](https://github.com/YYHSSR/PCL2)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)](https://github.com/YYHSSR/PCL)
 [![.NET](https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/license-Non--Commercial%20%7C%20ShareAlike-8B5CF6?style=flat-square)](LICENSE)
-[![Fork](https://img.shields.io/badge/type-personal%20play%20fork-F59E0B?style=flat-square)](https://github.com/YYHSSR/PCL2)
+[![Fork](https://img.shields.io/badge/type-personal%20play%20fork-F59E0B?style=flat-square)](https://github.com/YYHSSR/PCL)
 
 [介绍](#这是什么) · [快速开始](#快速开始) · [改动](#本分支做了什么) · [构建](#构建) · [来源与贡献者](#来源与贡献者) · [许可](#许可与上游协议)
 
@@ -44,13 +44,14 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 
 ## 快速开始
 
-仓库根目录的 `PCL-YYH.exe` 是打包好的启动器。双击运行即可，无需解压，也不需要在旁边放任何项目 DLL。内置资源按需释放，缓存和配置在运行时生成。
+仓库根目录的 `PCL-YYH.exe` 是 PCL-YYH 个人分支的启动器。双击即可运行。内置资源按需释放，缓存和配置使用下表中的目录。
 
 | 项目 | 说明 |
 |:---|:---|
 | 系统 | 64 位 Windows，需 .NET Framework 4.8 |
 | 游戏 | 与目标 Minecraft 版本兼容的 Java；启动器可自动检测和管理 Java |
-| 微软登录 | 为启动器进程设置你自己的 `PCL_MS_CLIENT_ID` 环境变量后重启 |
+| 微软登录 | 在「设置 → 其他 → 微软正版登录」填写获准访问 Minecraft 服务的应用客户端 ID。也可设置 `PCL_MS_CLIENT_ID` 后重启，有效的环境变量优先 |
+| 更新 | 在「设置 → 其他 → 启动器更新」检查 PCL-YYH 新版本。确认后下载、校验并重启启动器 |
 | CurseForge | 在「设置 → 其他 → 社区资源」保存你自己的 API Key，或设置 `PCL_CURSEFORGE_API_KEY`（环境变量优先）。保存的 Key 使用 DPAPI 加密。Modrinth 无需 Key |
 | 配置 | 使用 `PCL2Local` 标识；账号凭据通过 DPAPI 绑定到当前 Windows 用户 |
 | 数据位置 | 日志、本地设置和各游戏文件夹的状态保存在 `%APPDATA%\PCL2Local\`，缓存在 `%TEMP%\PCL2Local\`；EXE 旁边不再生成 `PCL` 文件夹，`.minecraft` 根目录只保留游戏需要的文件夹（如 `versions`）。旧版留下的 `PCL` 文件夹会在首次启动时自动迁移并移除 |
@@ -64,7 +65,7 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 | **界面** | 固定为简体中文，没有语言切换；顶栏只保留「启动」「下载」「设置」；移除「更多」页（帮助、关于、反馈、投票、百宝箱），上游署名与链接集中放在 README 顶部和许可证中 |
 | **联机** | 完全移除联机（Link）：相关页面、设置、邀请码处理以及「加入房间」自定义事件 |
 | **个性化** | 移除主题切换、自定义主页、背景图片、背景音乐和功能隐藏，界面使用固定样式 |
-| **设置** | 「其他」设置页只保留「下载」和「社区资源」；移除无障碍、启动器与调试选项、自动更新、公告、设置导入导出、遥测和愚人节功能 |
+| **设置** | 「其他」设置页包含微软正版登录、手动检查更新、下载和社区资源；移除无障碍、调试选项、后台更新、公告、设置导入导出、遥测和愚人节功能 |
 | **安全** | 移除「始终校验证书」开关；HTTPS 始终使用 .NET 默认的证书校验 |
 | **性能** | 收紧下载队列、动画、列表刷新、内存回收与计时器释放，详见下一节 |
 
@@ -81,7 +82,9 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 - 下载读取的超时计时器在读取完成后立即释放，大文件下载不会堆积计时器。
 - 已结束的下载任务会被及时清理，长时间浏览资源页不再导致内存持续增长。
 - 限速额度最多累积 1 秒，空闲后恢复下载不会突破限速；下载管理器只会启动一次。
-- 启动时获取的 Minecraft 版本列表会被下载页复用，不再重复请求。
+- 打开下载页后按需获取 Minecraft 版本列表。点击登录或启动游戏时发起微软或第三方认证。
+- 游戏目录按需创建，启动脚本通过实例页面手动导出。
+- 社区资源搜索在名称输入停顿后自动刷新，中文输入法选字完成后才发起搜索。
 
 ## 目录结构
 
@@ -94,6 +97,7 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 | `src/Plain Craft Launcher 2.sln` | 解决方案 |
 | `src/build.ps1` | 构建入口 |
 | `ysm/` | YSM（Yes Steve Model）玩家模型文件 |
+| `Tool/pack-modpack.ps1` | 手动打包整合包，默认搜索仓库的 `.minecraft\versions`，输出到 `Pack/` |
 | `PCL-YYH.exe` | 打包好的启动器 |
 | `README.md` / `LICENSE` | 文档与许可 |
 
@@ -113,7 +117,9 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 
 主程序目标框架为 .NET Framework 4.8，引用程序集和其他 NuGet 包会自动还原，开发工具不需要分发给最终用户。
 
-构建产物位于 `src/Plain Craft Launcher 2/bin/`。分发时复制主 EXE 并重命名为 `PCL-YYH.exe`。所有项目依赖都已嵌入 EXE，外部只依赖系统的 .NET Framework 和游戏用 Java。
+构建产物位于 `src/Plain Craft Launcher 2/bin/`。本地运行时可以将主 EXE 复制为 `PCL.exe`。所有项目依赖都已嵌入 EXE，外部只依赖系统的 .NET Framework 和游戏用 Java。
+
+更新源为 [YYHSSR/PCL 的 GitHub Releases](https://github.com/YYHSSR/PCL/releases)。正式发布使用 `v主版本.次版本.修订号` 标签，上传与标签版本一致的 `PCL-YYH.exe`。启动器使用 GitHub 返回的 SHA-256 和文件大小校验 EXE 后执行更新。
 
 ## 许可与上游协议
 
@@ -139,7 +145,7 @@ PCL-YYH **不是**一个重新授权整个 PCL2 的项目。它分成三层：
 ```text
 PCL-YYH 是 YYH 基于龙腾猫跃（LTCat）的 PCL2 源代码制作的个人游玩分支，非 PCL 官方版本。
 上游：https://github.com/Meloong-Git/PCL
-本分支：https://github.com/YYHSSR/PCL2
+本分支：https://github.com/YYHSSR/PCL
 ```
 
 ## 免责声明

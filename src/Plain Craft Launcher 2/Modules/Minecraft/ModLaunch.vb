@@ -799,18 +799,18 @@ LoginFinish:
     'Microsoft login step 1, initial login: get a device code and open the login page
     Private Function MsLoginStep1New(Data As LoaderTask(Of McLoginMs, McLoginResult)) As (OAuthAccessToken As String, OAuthRefreshToken As String)
         'See: https://learn.microsoft.com/zh-cn/entra/identity-platform/v2-oauth2-device-code
+        Dim ClientId = RequireMicrosoftClientId()
 
         'Initial request
 Retry:
-        If String.IsNullOrWhiteSpace(OAuthClientId) Then Throw New InvalidOperationException("未配置微软登录应用标识，请设置 PCL_MS_CLIENT_ID 环境变量后重新启动。")
         McLaunchLog("开始微软登录步骤 1/6（原始登录）")
-        Dim PrepareJson As JObject = NetRequestByClientRetry("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode", HttpMethod.Post,
-            Content:=$"client_id={OAuthClientId}&tenant=/consumers&scope=XboxLive.signin%20offline_access",
-            ContentType:="application/x-www-form-urlencoded", RequireJson:=True).DeserializeJson()
+        Dim PrepareJson As JObject = NetRequestByClient("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode", HttpMethod.Post,
+            Content:=$"client_id={ClientId}&scope=XboxLive.signin%20offline_access",
+            ContentType:="application/x-www-form-urlencoded", RequireJson:=True, MakeLog:=False).DeserializeJson()
         McLaunchLog("网页登录地址：" & PrepareJson("verification_uri").ToString)
 
         'Dialog
-        Dim Converter As New MyMsgBoxConverter With {.Content = PrepareJson, .ForceWait = True, .Type = MyMsgBoxType.Login}
+        Dim Converter As New MyMsgBoxConverter With {.Content = PrepareJson, .MicrosoftClientId = ClientId, .ForceWait = True, .Type = MyMsgBoxType.Login}
         WaitingMyMsgBox.Enqueue(Converter)
         While Converter.Result Is Nothing
             Thread.Sleep(100)
@@ -831,20 +831,18 @@ Retry:
     End Function
     'Microsoft login step 1, refresh login: get {OAuth AccessToken, OAuth RefreshToken} from the OAuth code or OAuth refresh token
     Private Function MsLoginStep1Refresh(Code As String) As (OAuthAccessToken As String, OAuthRefreshToken As String)
-        If String.IsNullOrWhiteSpace(OAuthClientId) Then Throw New InvalidOperationException("未配置微软登录应用标识，请设置 PCL_MS_CLIENT_ID 环境变量后重新启动。")
+        Dim ClientId = RequireMicrosoftClientId()
         McLaunchLog("开始微软登录步骤 1/6（刷新登录）")
 
         Dim Result As String
         Try
-            Result = NetRequestByClientMultiple("https://login.live.com/oauth20_token.srf", HttpMethod.Post,
-                Content:=$"client_id={OAuthClientId}&refresh_token={StringUtils.FormUrlEscape(Code)}&grant_type=refresh_token&scope=XboxLive.signin%20offline_access",
-                ContentType:="application/x-www-form-urlencoded",
-                Headers:={{"Accept-Language", "en-US,en;q=0.5"}, {"X-Requested-With", "XMLHttpRequest"}},
-                ThreadCount:=2)
+            Result = NetRequestByClient("https://login.microsoftonline.com/consumers/oauth2/v2.0/token", HttpMethod.Post,
+                Content:=$"client_id={ClientId}&refresh_token={StringUtils.FormUrlEscape(Code)}&grant_type=refresh_token&scope=XboxLive.signin%20offline_access",
+                ContentType:="application/x-www-form-urlencoded", RequireJson:=True, MakeLog:=False)
         Catch ex As HttpRequestCodeException
             'When changing this error list, also check the matching code in MyMsgLogin.xaml.vb
             Dim Response = ex.Response
-            If Response.ContainsIgnoreCase("must sign in again") OrElse Response.ContainsIgnoreCase("password expired") OrElse
+            If Response.ContainsIgnoreCase("invalid_grant") OrElse Response.ContainsIgnoreCase("must sign in again") OrElse Response.ContainsIgnoreCase("password expired") OrElse
                (Response.Contains("refresh_token") AndAlso Response.ContainsIgnoreCase("is not valid")) OrElse '#269
                Response.ContainsIgnoreCase("expired") Then '#8611
                 Return ("Relogin", "")
@@ -946,6 +944,9 @@ Retry:
                 Logger.Warn(ex, "微软登录第 4 步汇报 429")
                 Throw New Exception("$登录尝试太过频繁，请等待几分钟后再试！")
             ElseIf ex.StatusCode = HttpStatusCode.Forbidden Then
+                If ex.Response?.IndexOf("Invalid app registration", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                    Throw New Exception("$此应用客户端 ID 尚未获准访问 Minecraft 服务。请在「设置 → 其他 → 微软正版登录」检查配置。")
+                End If
                 Logger.Warn(ex, "微软登录第 4 步汇报 403")
                 Throw New Exception("$当前 IP 的登录尝试异常。" & vbCrLf & "如果你使用了 VPN 或加速器，请把它们关掉或更换节点后再试！")
             ElseIf ex.StatusCode = HttpStatusCode.ServiceUnavailable Then
@@ -1716,8 +1717,8 @@ NextInstance:
         Dim CustomCommandVersion As String = Settings.Get(Of String)("VersionAdvanceRun", Instance:=McInstanceSelected)
         If CustomCommandVersion <> "" Then CustomCommandVersion = ArgumentReplace(CustomCommandVersion)
 
-        'Write the bat file
-        Try
+        'Export a script only when requested from the instance page.
+        If CurrentLaunchOptions.SaveBatch IsNot Nothing Then
             Dim CmdString As String =
                 $"chcp {If(McLaunchEncoding.CodePage = 54936 AndAlso IsGBKEncoding, 936, McLaunchEncoding.CodePage)}>nul" & vbCrLf &
                 "@echo off" & vbCrLf &
@@ -1730,20 +1731,15 @@ NextInstance:
                 "echo 游戏已退出。" & vbCrLf &
                 "pause"
             FileUtils.Write(
-                filePath:=If(CurrentLaunchOptions.SaveBatch, PathData & "LatestLaunch.bat"),
+                filePath:=CurrentLaunchOptions.SaveBatch,
                 text:=FilterAccessToken(CmdString, "F").Replace("%", "%%"),
                 encoding:=McLaunchEncoding)
-            If CurrentLaunchOptions.SaveBatch IsNot Nothing Then
-                McLaunchLog("导出启动脚本完成，强制结束启动过程")
-                CanceledHint = "导出启动脚本成功！"
-                OpenExplorer(CurrentLaunchOptions.SaveBatch)
-                Loader.Parent.Cancel()
-                Return 'Script export done
-            End If
-        Catch ex As Exception
-            Logger.Warn(ex, "输出启动脚本失败")
-            If CurrentLaunchOptions.SaveBatch IsNot Nothing Then Throw ex 'Fail the launch directly
-        End Try
+            McLaunchLog("导出启动脚本完成，强制结束启动过程")
+            CanceledHint = "导出启动脚本成功！"
+            OpenExplorer(CurrentLaunchOptions.SaveBatch)
+            Loader.Parent.Cancel()
+            Return
+        End If
 
         'Run custom commands
         If CustomCommandGlobal <> "" Then

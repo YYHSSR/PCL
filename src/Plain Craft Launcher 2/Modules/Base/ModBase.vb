@@ -5,13 +5,13 @@ Public Module ModBase
 
 #Region "Declarations"
 
-    'The following version info is modified automatically by the updater
-    Public Const VersionBaseName As String = "2.14.0.0" 'Display version name
+    Public Const VersionBaseName As String = "1.0.2" 'PCL-YYH release version
+    Public Const LauncherName As String = "PCL"
     Public Const CommitHash As String = "" 'Commit hash, replaced automatically by the GitHub workflow
 #If RELEASE Then
-    Public Const VersionCode As Integer = 411 'Release build
+    Public Const VersionCode As Integer = 417 'Release build
 #Else
-    Public Const VersionCode As Integer = 412 'Snapshot build
+    Public Const VersionCode As Integer = 418 'Snapshot build
 #End If
 
     'Version info

@@ -1,7 +1,19 @@
 Imports System.Windows.Markup
+Imports System.Windows.Threading
 
 <ContentProperty("SearchTags")>
 Public Class PageResource
+    Private ReadOnly SearchDelay As New DispatcherTimer(DispatcherPriority.Background) With {.Interval = TimeSpan.FromMilliseconds(450)}
+    Private IsFirstLoaded As Boolean
+    Private IsComposingSearchText As Boolean
+
+    Public Sub New()
+        InitializeComponent()
+        AddHandler SearchDelay.Tick, AddressOf RunQueuedSearch
+        TextCompositionManager.AddPreviewTextInputStartHandler(TextSearchName, AddressOf SearchCompositionStarted)
+        TextCompositionManager.AddPreviewTextInputUpdateHandler(TextSearchName, AddressOf SearchCompositionStarted)
+        TextCompositionManager.AddPreviewTextInputHandler(TextSearchName, AddressOf SearchCompositionFinished)
+    End Sub
 
 #Region "属性"
 
@@ -77,7 +89,6 @@ Public Class PageResource
     Public Loader As LoaderTask(Of ResourceSearcher.SearchRequest, Integer) = ResourceSearcher.GetLoader(AddressOf LoaderInput)
 
     Private Sub PageResource_Loaded(sender As Object, e As EventArgs) Handles Me.Loaded
-        Static IsFirstLoaded As Boolean = False
         '不知道从 Initialized 改成 Loaded 会不会有问题，但用 Initialized 会导致初始的筛选器修改被覆盖回默认值
         If TargetInstance IsNot Nothing Then
             '设置目标
@@ -107,9 +118,12 @@ Public Class PageResource
             ScrollToHome()
         End If
         '加载器初始化
-        If IsFirstLoaded Then Return
+        If IsFirstLoaded Then
+            QueueLiveSearch()
+            Return
+        End If
         IsFirstLoaded = True
-        CType(Parent, MyPageRight).PageLoaderInit(Load, PanLoad, PanContent, PanAlways, Loader, AddressOf Load_OnFinish, AddressOf LoaderInput)
+        CType(Parent, MyPageRight).PageLoaderInit(Load, PanLoad, PanContent, PanAlways, Loader, AddressOf Load_OnFinish, AddressOf RetryInput)
         '将最高 Drop 加入筛选
         If AllDrops IsNot Nothing AndAlso AllDrops.First > 250 Then
             Dim HighestVersion As String = McVersion.DropToVersion(AllDrops.First)
@@ -123,13 +137,21 @@ Public Class PageResource
         Dim GameVersion As String = If(TextSearchVersion.Text = "全部 (也可自行输入)", Nothing,
             If(TextSearchVersion.Text.Contains(".") OrElse TextSearchVersion.Text.Contains("w"), TextSearchVersion.Text, Nothing))
         With Request
-            .SearchText = TextSearchName.Text
+            .SearchText = TextSearchName.Text.Trim()
             .GameVersion = GameVersion
             .Tag = ComboSearchTag.SelectedItem.Tag
             .ModLoaders = If(PageType = ResourceTypes.Mod, Val(ComboSearchLoader.SelectedItem.Tag), ModLoaders.None)
             .Sources = CType(Val(ComboSearchSource.SelectedItem.Tag), ResourcePlatforms)
         End With
         Return Request
+    End Function
+
+    Private Function RetryInput() As ResourceSearcher.SearchRequest
+        If Loader.Input IsNot Nothing AndAlso HasNewSearchText(Loader.Input) Then
+            Page = 0
+            Storage = New ResourceSearcher.SearchResult
+        End If
+        Return LoaderInput()
     End Function
 
 #End Region
@@ -143,6 +165,8 @@ Public Class PageResource
 
     '结果 UI 化
     Private Sub Load_OnFinish()
+        Dim Request = Loader.Input
+        If Request Is Nothing OrElse Request.Storage IsNot Storage OrElse HasNewSearchText(Request) OrElse Not Storage.Results.Any() Then Return
         Try
             Logger.Info($"开始可视化{TypeNameSpaced}列表，已储藏 {Storage.Results.Count} 个结果，当前在第 {Page + 1} 页")
             '列表项
@@ -150,8 +174,8 @@ Public Class PageResource
             Dim Index As Integer = Math.Min(Page * PAGE_SIZE, Storage.Results.Count - 1)
             For Each Result In Storage.Results.GetRange(Index, Math.Min(Storage.Results.Count - Index, PAGE_SIZE))
                 PanProjects.Children.Add(Result.ToResourceItem(
-                    ShowMcVersionDesc:=Loader.Input.GameVersion Is Nothing,
-                    ShowLoaderDesc:=Loader.Input.ModLoaders = ModLoaders.None AndAlso (PageType = ResourceTypes.Mod OrElse PageType = ResourceTypes.ModPack)))
+                    ShowMcVersionDesc:=Request.GameVersion Is Nothing,
+                    ShowLoaderDesc:=Request.ModLoaders = ModLoaders.None AndAlso (PageType = ResourceTypes.Mod OrElse PageType = ResourceTypes.ModPack)))
             Next
             '页码
             CardPages.Visibility = If(Storage.Results.Count > 40 OrElse
@@ -187,9 +211,9 @@ Public Class PageResource
             Case LoadState.Failed
                 Dim ErrorMessage As String = ""
                 If Loader.Error IsNot Nothing Then ErrorMessage = Loader.Error.Message
-                If ErrorMessage.Contains("不是有效的 json 文件") Then
+                If ErrorMessage.Contains("不是有效的 json 文件") AndAlso Not HasNewSearchText(Loader.Input) Then
                     Logger.Warn($"下载的{TypeNameSpaced}列表 json 文件损坏，已自动重试")
-                    CType(Parent, MyPageRight).PageLoaderRestart()
+                    CType(Parent, MyPageRight).PageLoaderRestart(Loader.Input)
                 End If
         End Select
     End Sub
@@ -205,28 +229,72 @@ Public Class PageResource
         ChangePage(Page + 1)
     End Sub
     Private Sub ChangePage(NewPage As Integer)
+        If HasNewSearchText(Loader.Input) Then
+            StartNewSearch()
+            Return
+        End If
         CardPages.IsEnabled = False
         Page = NewPage
+        Dim Request = LoaderInput()
         FrmMain.BackToTop()
         Logger.Info($"{TypeName}：切换到第 {Page + 1} 页")
         RunInThread(
         Sub()
             Thread.Sleep(100) '等待向上滚的动画结束
-            RunInUi(Sub() CardPages.IsEnabled = True)
-            Loader.Start()
+            RunInUi(
+            Sub()
+                CardPages.IsEnabled = True
+                If IsLoaded AndAlso Page = NewPage AndAlso Request.Storage Is Storage AndAlso Not HasNewSearchText(Request) Then
+                    Loader.Start(Request)
+                End If
+            End Sub)
         End Sub)
     End Sub
 
 #Region "搜索"
 
+    Private Function HasNewSearchText(Request As ResourceSearcher.SearchRequest) As Boolean
+        Return Not String.Equals(Request?.SearchText, TextSearchName.Text.Trim(), StringComparison.Ordinal)
+    End Function
+
+    Private Sub QueueLiveSearch() Handles TextSearchName.TextChanged
+        SearchDelay.Stop()
+        If IsFirstLoaded AndAlso IsLoaded AndAlso Not IsComposingSearchText AndAlso HasNewSearchText(Loader.Input) Then SearchDelay.Start()
+    End Sub
+
+    Private Sub RunQueuedSearch(sender As Object, e As EventArgs)
+        SearchDelay.Stop()
+        If IsLoaded AndAlso IsVisible AndAlso Not IsComposingSearchText AndAlso HasNewSearchText(Loader.Input) Then StartNewSearch()
+    End Sub
+
+    Private Sub SearchCompositionStarted(sender As Object, e As TextCompositionEventArgs)
+        IsComposingSearchText = True
+        SearchDelay.Stop()
+    End Sub
+
+    Private Sub SearchCompositionFinished() Handles TextSearchName.LostKeyboardFocus
+        If Not IsComposingSearchText Then Return
+        IsComposingSearchText = False
+        QueueLiveSearch()
+    End Sub
+
+    Private Sub StopLiveSearch() Handles Me.Unloaded
+        SearchDelay.Stop()
+        IsComposingSearchText = False
+    End Sub
+
     '搜索按钮
     Private Sub StartNewSearch() Handles BtnSearchRun.Click
+        SearchDelay.Stop()
         Page = 0
-        If Loader.ShouldStart(LoaderInput()) Then Storage = New ResourceSearcher.SearchResult '避免连续搜索两次导致 ProjectStorage 引用丢失（#1311）
-        Loader.Start()
+        Dim Request = LoaderInput()
+        If Not Loader.ShouldStart(Request) Then Return
+        Storage = New ResourceSearcher.SearchResult
+        Request.Storage = Storage
+        Loader.Start(Request)
     End Sub
     Private Sub EnterTrigger(sender As Object, e As KeyEventArgs) Handles TextSearchName.KeyDown, TextSearchVersion.KeyDown
-        If e.Key = Key.Enter Then StartNewSearch()
+        If e.Key = Key.Enter AndAlso Not IsComposingSearchText Then StartNewSearch()
     End Sub
 
     '重置按钮

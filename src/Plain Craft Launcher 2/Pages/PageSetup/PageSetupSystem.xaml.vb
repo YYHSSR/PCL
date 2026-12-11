@@ -14,6 +14,7 @@ Public Class PageSetupSystem
 
         AniControlEnabled += 1
         Reload()
+        LabLauncherUpdate.Text = $"当前版本 {VersionBaseName}"
         SliderLoad()
         AniControlEnabled -= 1
 
@@ -21,7 +22,68 @@ Public Class PageSetupSystem
     Public Sub Reload()
         SettingService.RefreshSettings(Me)
         RefreshCurseForgeStatus()
+        RefreshMicrosoftLoginStatus()
     End Sub
+
+    Private Sub RefreshMicrosoftLoginStatus()
+        TextMicrosoftClientId.Text = Settings.Get(Of String)("LoginMicrosoftClientId")
+        If NormalizeMicrosoftClientId(Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID")) <> "" Then
+            LabMicrosoftLoginStatus.Text = "正在使用环境变量 PCL_MS_CLIENT_ID。"
+        ElseIf GetMicrosoftClientId() <> "" Then
+            LabMicrosoftLoginStatus.Text = "已配置应用客户端 ID。请返回启动页，选择正版并登录。"
+        Else
+            LabMicrosoftLoginStatus.Text = "请填写此启动器获准访问 Minecraft 服务的应用客户端 ID。"
+        End If
+    End Sub
+
+    Private Sub SaveMicrosoftClientId() Handles BtnMicrosoftSave.Click
+        Dim ClientId = NormalizeMicrosoftClientId(TextMicrosoftClientId.Text)
+        If ClientId = "" Then
+            Hint("请输入有效的 Application (client) ID。", HintType.Red)
+            Return
+        End If
+        Settings.Set("LoginMicrosoftClientId", ClientId)
+        RefreshMicrosoftLoginStatus()
+        Hint("已保存应用客户端 ID。", HintType.Green)
+    End Sub
+
+    Private Sub ClearMicrosoftClientId() Handles BtnMicrosoftClear.Click
+        Settings.Set("LoginMicrosoftClientId", "")
+        RefreshMicrosoftLoginStatus()
+    End Sub
+
+    Private Async Sub CheckLauncherUpdate() Handles BtnLauncherUpdate.Click
+        BtnLauncherUpdate.IsEnabled = False
+        Dim Staged As String = Nothing
+        Dim Restarting As Boolean = False
+        Try
+            LabLauncherUpdate.Text = $"当前版本 {VersionBaseName}，正在检查更新…"
+            Dim Update = Await LauncherUpdate.CheckAsync()
+            If Update Is Nothing Then
+                LabLauncherUpdate.Text = $"当前版本 {VersionBaseName}，未发现可用更新。"
+                Return
+            End If
+            LabLauncherUpdate.Text = $"当前版本 {VersionBaseName}，可更新至 {Update.Version}。"
+            If MyMsgBox($"更新到 {Update.Version} 后，启动器会重新打开。", "发现新版本", "更新并重启", "取消") <> 1 Then Return
+            LauncherUpdate.CheckIdle()
+            LabLauncherUpdate.Text = $"正在下载 {Update.Version}…"
+            Staged = Await LauncherUpdate.DownloadAsync(Update)
+            LauncherUpdate.CheckIdle()
+            LabLauncherUpdate.Text = "已验证更新，正在重启…"
+            LauncherUpdate.StartInstaller(Update, Staged)
+            Restarting = True
+            FrmMain.EndProgram(False)
+        Catch ex As Exception
+            LabLauncherUpdate.Text = $"更新失败。{ex.Message}"
+            Logger.Warn(ex, "启动器更新失败")
+        Finally
+            If Not Restarting Then
+                LauncherUpdate.TryDelete(Staged)
+                BtnLauncherUpdate.IsEnabled = True
+            End If
+        End Try
+    End Sub
+
     Private Sub RefreshCurseForgeStatus()
         Dim HasEnvironmentKey = Not String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PCL_CURSEFORGE_API_KEY"))
         Dim SavedKey = CurseForgeAccess.GetApiKey()

@@ -772,7 +772,7 @@ Public Module ModModpack
                 For Each ExeFile In DirectoryUtils.EnumerateFiles(TargetFolder, searchPattern:="*.exe")
                     Dim ProductName As String = If(FileVersionInfo.GetVersionInfo(ExeFile).ProductName, "")
                     Logger.Info($"文件 {ExeFile} 的产品名标识为 {ProductName}")
-                    If ProductName = "Plain Craft Launcher" Then
+                    If ProductName = LauncherName OrElse ProductName = "Plain Craft Launcher" Then
                         Launcher = ExeFile
                         Logger.Info($"发现整合包附带的 PCL 启动器：{ExeFile}")
                     ElseIf (ProductName.ContainsIgnoreCase("Launcher") OrElse ProductName.Contains("启动")) AndAlso

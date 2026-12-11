@@ -29,7 +29,7 @@ try {
             (Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $appDataFolder)) {
             throw 'Could not reserve isolated launch-check directories.'
         }
-        $exe = Join-Path $folder 'PCL-YYH.exe'
+        $exe = Join-Path $folder 'PCL.exe'
         $previousProfile = $env:PCL_SETTINGS_PROFILE
         $previousCache = $env:PCL_CACHE_PATH
         $process = $null
@@ -43,7 +43,7 @@ try {
             $mainWindowFound = $false
             while ($timer.ElapsedMilliseconds -lt 15000 -and -not $process.HasExited) {
                 $process.Refresh()
-                if ($process.MainWindowHandle -ne [IntPtr]::Zero -and $process.MainWindowTitle -match '^Plain Craft Launcher(?: 2)?\s*$') {
+                if ($process.MainWindowHandle -ne [IntPtr]::Zero -and $process.MainWindowTitle -eq 'PCL') {
                     $mainWindowFound = $true
                     break
                 }
@@ -54,6 +54,8 @@ try {
             Write-Host "Launcher window appeared after $($timer.ElapsedMilliseconds) ms."
             Start-Sleep -Seconds 8
             if ($process.HasExited) { throw ('Launcher exited after startup with code 0x{0:X}.' -f $process.ExitCode) }
+            $extra = @(Get-ChildItem -LiteralPath $folder -Force | Where-Object { $_.Name -notin @('PCL.exe', 'Cache') })
+            if ($extra.Count) { throw "Opening the launcher created unexpected files next to the EXE: $($extra.Name -join ', ')." }
             Write-Host 'Launch check passed.'
         } finally {
             if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit(5000) | Out-Null }

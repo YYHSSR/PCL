@@ -122,9 +122,8 @@ Public Module ModMinecraft
 
 #End Region
 
-            'If no folder is available, create .minecraft
+            'Offer a default install location without creating game folders while browsing.
             If Not CacheMcFolderList.Any() Then
-                DirectoryUtils.Create(Paths.Base & ".minecraft\versions\")
                 CacheMcFolderList.Add(New McFolder With {.Name = "当前文件夹", .Location = Paths.Base & ".minecraft\", .Type = McFolder.Types.Vanilla})
             End If
 
