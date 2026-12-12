@@ -97,7 +97,7 @@ PCL-YYH 不是从零开始的项目。它的启动、下载、实例、Java、Mo
 | `src/Plain Craft Launcher 2.sln` | 解决方案 |
 | `src/build.ps1` | 构建入口 |
 | `ysm/` | YSM（Yes Steve Model）玩家模型文件 |
-| `Tool/pack-modpack.ps1` | 手动打包整合包，默认搜索仓库的 `.minecraft\versions`，输出到 `Pack/` |
+| `Tool/pack-modpack.ps1` | 手动打包整合包，默认搜索仓库的 `.minecraft\versions`，输出到 `Pack/`。默认排除存档、地图记录和部分本机缓存，使用 `-StableName -Force` 可在校验通过后覆盖同名包 |
 | `PCL-YYH.exe` | 打包好的启动器 |
 | `README.md` / `LICENSE` | 文档与许可 |
 

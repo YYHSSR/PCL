@@ -3,12 +3,13 @@
 
   压缩包结构：
     mcbbs.packmeta           游戏版本与 Mod 加载器安装信息（导入时由启动器自动下载原版和加载器）
-    overrides/...            实例目录里的 mods、config、scripts 等全部内容，原样带走
+    overrides/...            实例目录里的 mods、config、scripts 等内容，排除本机缓存和个人记录
     overrides/PCL/Setup.ini  仅携带实例的内存与 JVM/游戏参数设置（不含 Java 路径等本机信息）
 
   用法（在 PowerShell 中）：
     .\Tool\pack-modpack.ps1
     .\Tool\pack-modpack.ps1 -IncludeSaves
+    .\Tool\pack-modpack.ps1 -StableName -Force  # 固定文件名，校验通过后覆盖旧包
     .\Tool\pack-modpack.ps1 -PackVersion 1.0 -OutDir 'D:\备份'
     .\Tool\pack-modpack.ps1 -Instance 'E:\PCL\.minecraft\versions\你的实例名'
 #>
@@ -18,6 +19,7 @@ param(
     [string]$PackName,
     [string]$PackVersion = (Get-Date -Format 'yyyy.MM.dd-HHmm'),
     [switch]$IncludeSaves,
+    [switch]$StableName,
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -43,6 +45,15 @@ if (-not $Instance) {
 $Instance = (Resolve-Path -LiteralPath $Instance).Path.TrimEnd('\')
 $InstanceName = Split-Path -Leaf $Instance
 if (-not $PackName) { $PackName = $InstanceName }
+foreach ($value in @($PackName, $PackVersion)) {
+    if ([string]::IsNullOrWhiteSpace($value) -or $value.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0) {
+        throw '整合包名称和版本必须是有效的文件名片段。'
+    }
+}
+$OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
+if (($OutDir + '\').StartsWith($Instance + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw '输出目录不能位于实例内。'
+}
 if (-not (Test-Path -LiteralPath (Join-Path $Instance 'mods'))) { throw "不是有效的 Mod 实例目录（缺少 mods）：$Instance" }
 
 # ---------- 游戏正在运行时不打包，避免文件被占用或打进半写入的配置 ----------
@@ -117,25 +128,35 @@ $loaderSummary = (@($loaders.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.
 # ---------- 排除规则（相对实例目录，不区分大小写） ----------
 # 由启动器在导入时重新生成，或属于本机运行时数据，不应带走
 $excludeDirs = @('PCL', 'logs', 'crash-reports', 'screenshots', 'debug', '.mixin.out', 'backups', 'downloads')
+$excludeDirs += 'xaero', 'XaeroWaypoints', 'XaeroWorldMap', 'modernfix\structureCacheV1',
+    'local\ftbchunks\data', 'rs_integration\cache', 'config\touhou_little_maid\sites'
 if (-not $IncludeSaves) { $excludeDirs += 'saves' }
-$excludeFiles = @("$InstanceName.jar", "$InstanceName.json", 'command_history.txt', 'usercache.json', 'usernamecache.json')
-function Test-Excluded([string]$Rel) {
-    $first = $Rel.Split('\')[0]
-    if ($Rel -notlike '*\*') {
-        if ($excludeFiles -contains $Rel) { return $true }
-        if ($Rel -like 'hs_err_pid*.log') { return $true }
-    }
-    if ($excludeDirs -contains $first -and $Rel -like '*\*') { return $true }
-    if ($first -like '*natives*' -or $first -like '_removed_mod_configs*') { return $true }
-    return $false
-}
+$excludeFiles = @("$InstanceName.jar", "$InstanceName.json", 'command_history.txt', 'usercache.json',
+    'usernamecache.json', 'launcher_accounts.json', 'launcher_profiles.json', 'realms_persistence.json',
+    'enigmatic_persistence.dat', 'patchouli_data.json', 'TrashSlotSaveState.json',
+    'local\yuusha-maid-cache.properties', 'config\xaeropatreon.txt',
+    'config\touhou_little_maid\available_sites.yml', 'config\touhou_little_maid\info.json')
 
-$files = @(Get-ChildItem -LiteralPath $Instance -Recurse -File -Force | ForEach-Object {
-    $rel = $_.FullName.Substring($Instance.Length + 1)
-    if (-not (Test-Excluded $rel)) {
-        [pscustomobject]@{ Full = $_.FullName; Rel = $rel; Length = $_.Length; LastWriteTime = $_.LastWriteTime }
+# 跳过整个排除目录，避免扫描存档和地图中的大量文件，也不跟随指向实例外的链接。
+function Get-PackFiles([string]$Dir) {
+    foreach ($item in Get-ChildItem -LiteralPath $Dir -Force) {
+        $rel = $item.FullName.Substring($Instance.Length + 1)
+        if ($item.PSIsContainer) {
+            if ($excludeDirs -contains $rel) { continue }
+            if ($Dir -eq $Instance -and ($rel -like '*natives*' -or $rel -like '_removed_mod_configs*' -or
+                $rel -like 'XaeroWaypoints_BACKUP*' -or $rel -like 'XaeroWorldMap_BACKUP*')) { continue }
+        } elseif ($excludeFiles -contains $rel -or $rel -like 'hs_err_pid*.log' -or $rel -like 'servers.dat*') {
+            continue
+        }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "请检查实例中的链接：$rel" }
+        if ($item.PSIsContainer) {
+            Get-PackFiles $item.FullName
+        } else {
+            [pscustomobject]@{ Full = $item.FullName; Rel = $rel; Length = $item.Length; LastWriteTime = $item.LastWriteTime }
+        }
     }
-})
+}
+$files = @(Get-PackFiles $Instance)
 $totalBytes = ($files | Measure-Object Length -Sum).Sum
 
 # ---------- 只携带内存与参数设置（Java 路径因电脑而异，不携带） ----------
@@ -161,10 +182,10 @@ $metaJson = $meta | ConvertTo-Json -Depth 5
 
 # ---------- 写入压缩包（先写临时文件，成功后再改名） ----------
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$zipPath = Join-Path $OutDir "$PackName $PackVersion.zip"
+$zipName = if ($StableName) { "$PackName.zip" } else { "$PackName $PackVersion.zip" }
+$zipPath = Join-Path $OutDir $zipName
 if ((Test-Path -LiteralPath $zipPath) -and -not $Force) { throw "文件已存在：$zipPath（加 -Force 覆盖）" }
-$partPath = "$zipPath.partial"
-if (Test-Path -LiteralPath $partPath) { Remove-Item -LiteralPath $partPath -Force }
+$partPath = "$zipPath.$([guid]::NewGuid().ToString('N')).partial"
 
 $utf8 = New-Object Text.UTF8Encoding($false)
 $strictUtf8 = New-Object Text.UTF8Encoding($false, $true)
@@ -217,7 +238,11 @@ try {
             if (($parsed.addons | Where-Object id -eq $entry.Key).version -ne $entry.Value) { throw "mcbbs.packmeta $($entry.Key) 版本校验失败" }
         }
     } finally { $check.Dispose() }
-    Move-Item -LiteralPath $partPath -Destination $zipPath -Force
+    if ($Force -and [IO.File]::Exists($zipPath)) {
+        [IO.File]::Replace($partPath, $zipPath, [NullString]::Value)
+    } else {
+        [IO.File]::Move($partPath, $zipPath)
+    }
 } catch {
     if (Test-Path -LiteralPath $partPath) { Remove-Item -LiteralPath $partPath -Force -ErrorAction SilentlyContinue }
     throw
@@ -225,5 +250,5 @@ try {
 
 Write-Host ''
 Write-Host "打包完成：$zipPath" -ForegroundColor Green
-Write-Host ("大小 {0:N0} MB；mod {1} 个；携带设置：{2}" -f ((Get-Item -LiteralPath $zipPath).Length / 1MB), $modsInZip, $(if ($carried.Count) { $carried -join '，' } else { '无（使用导入方电脑的全局设置）' }))
+Write-Host ("大小 {0:N0} MB；mod {1} 个；携带设置：{2}" -f ((Get-Item -LiteralPath $zipPath).Length / 1MB), $modsInZip, $(if ($carried.Count) { $carried.Count.ToString() + ' 项' } else { '无（使用导入方电脑的全局设置）' }))
 Write-Host ("未打包：{0}" -f (($excludeDirs | ForEach-Object { "$_\" }) + $excludeFiles -join '、'))
